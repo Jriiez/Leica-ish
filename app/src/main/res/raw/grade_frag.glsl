@@ -114,6 +114,7 @@ vec3 grade(vec3 rgb, vec2 p) {
     float mid=smoothstep(.06,.40,y)*(1.-smoothstep(.65,1.,y));
     float skin=smoothstep(.005,.09,c.r-c.g)*smoothstep(.005,.09,c.g-c.b)
                *(1.-smoothstep(.25,.54,c.r-c.b));
+    if(look==3) return c;
     float k=look==2 ? .82 : (look==1 ? .48 : .57);
     if(shadowLift!=0) k*=.61;
     if(videoTone!=0) k-=.035;

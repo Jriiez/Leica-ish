@@ -1,26 +1,28 @@
-# Leica-ish · v0.6.0
+# Leica-ish · v0.7.0
 
-Kamera Android dengan Kotlin, Jetpack Compose, Camera2 dan OpenGL ES 3.0. Aplikasi memakai ID `id.fajri.leicaglass.studio`, versi 6, dan tetap membaca preferensi 0.5.0. Proyek independen tanpa afiliasi resmi dengan Leica atau produsen ponsel.
+Kamera Android independen yang dibangun dengan Kotlin, Jetpack Compose, Camera2, OpenGL ES 3.0 serta Vulkan 1.3 melalui Rust/JNI dan NDK. Versi 0.7.0 memakai ID `id.jristudio.leicaish` dan kode versi 7. Proyek ini tidak berafiliasi dengan Leica atau produsen ponsel.
+
+**Instalasi terpisah.** Versi lama dapat tetap terpasang. Berikan kembali izin, sesuaikan preferensi dan impor ulang LUT. Hasil kamera lama tetap berada di galeri.
 
 ## Mulai memotret
 
-1. Pilih satu APK untuk Android 11 ke atas. Versi **release** uji diperkecil dengan R8. Versi **debug** memudahkan diagnosis. Keduanya memakai kunci uji yang sama dengan APK 0.5.0 dari proyek ini.
+1. Pilih salah satu APK uji untuk Android 11 ke atas. Release diperkecil dengan R8. Debug memudahkan diagnosis. Keduanya ditandatangani dengan sertifikat pengujian.
 2. Izinkan kamera. Di Foto, buka menu enam titik → **SETELAN**. Di Video, buka menu yang sama lalu ketuk ikon roda gigi. Izin mikrofon dan lokasi bersifat opsional.
-3. Ketuk ikon kartu di bagian atas Foto, lalu geser pratinjau untuk memilih gaya. Atur **TONA** dan **KEHANGATAN**. Ikon penggeser di kanan mengatur intensitas, vignette, dan detail lain. Pilih **FILTER** untuk mengganti profil warna.
+3. Ketuk lencana warna untuk beralih antara **LEICA AUTH**, **LEICA VIBR** dan **STYLE ORIG**. Pilih **FILTER** untuk profil hitam putih. Di panel **GAYA**, geser pratinjau dan sesuaikan **TONA** serta **KEHANGATAN**.
 4. Tahan atau geser deret zoom untuk membuka dial. Geser kapsul mode di bawah rana untuk memperluas pilihan. Ketuk thumbnail untuk membuka galeri perangkat. Hasil disimpan ke `DCIM/Leica-ish`.
 5. Di Video, ketuk lencana resolusi dan fps untuk memilih format. Buka **Lanjutan** untuk rasio, LUT dan LOG. Lihat dukungan lensa di **Setelan kamera → Umum → Camera Info / Debug**.
 
-## Yang berubah di v0.6.0
+## Yang berubah di v0.7.0
 
-- Aplikasi mencari lensa ultra lebar setelah izin kamera diberikan. Hasil disimpan per perangkat dan firmware. Buka Camera Info / Debug untuk memindai ulang. Tombol mengikuti kemampuan yang dilaporkan Camera2.
-- Untuk menguji perpindahan kamera terpisah dalam satu MP4, pilih **HD 1080p, 30 fps, 16:9, SDR** pada perangkat yang mendukungnya. Frame terakhir dapat terlihat sesaat saat sumber berganti. Zoom pada kamera logis tetap menggunakan sesi yang sama.
-- Pilihan HD 60 dan 4K 60 mengikuti kombinasi ukuran, laju sensor, kemampuan encoder dan hasil pengukuran. Bila lensa ultra lebar terbatas pada 30 fps, format sementara memprioritaskan HD 30 sebelum merekam. Kembali ke 1× untuk memulihkan pilihan awal.
-- Ultra lebar mengutamakan resolusi sumber dan pengurangan bintik warna. Zoom preset menggunakan kurva logaritmik 250–350 ms. Liquid Glass memadukan blur Gaussian, pembiasan dan kilau lengkung dengan lapisan gelap adaptif.
+- Pilihan HD 60 dan 4K 60 mengikuti bukti kamera serta encoder per ukuran. AE tetap `[60, 60]` diprioritaskan bila tersedia. Pembacaan lambat tidak menghapus pilihan 60 fps. Bandingkan target dengan pengukuran sensor di Format dan timestamp MP4.
+- Kamera logis diprioritaskan. Untuk kamera terpisah, uji perpindahan dua arah di **HD 1080p, 30 fps, 16:9, SDR**. Encoder dan audio tetap berjalan saat sumber berganti. GPU menahan frame lama dengan blur dan sedikit pembesaran, lalu membaurkan gambar baru selama 145 ms. Perangkat dapat menolak akses kamera tambahan.
+- Cubit layar, ketuk preset atau geser dial. Pengendali menyimpan satu target terbaru dan mengatur pengiriman sesuai ritme kamera. Haptik hanya bekerja pada Android 12 ke atas dengan dukungan kedua primitif dan izin setelan sistem.
+- Lihat **Backend** di **Camera Info / Debug**. Vulkan 1.3 memproses warna langsung dan video SDR bila perangkat mendukung berbagi buffer dan sinkronisasi. OpenGL ES menangani masukan kamera, komposisi panel, penyajian EGL, LUT pengguna dan ekspor foto. OpenGL ES juga memproses warna ketika Vulkan tidak tersedia. Liquid Glass memakai satu konversi sumbu Y agar latar tegak.
 
 ## GitHub Pages
 
 1. Letakkan [halaman unduhan](index.html) dan [panduan](panduan.html) berdampingan di akar repositori `Jriiez/Leica-ish`. Pilih folder root sebagai sumber GitHub Pages. CSS, ikon, gambar dan kode JavaScript sudah tertanam.
-2. Terbitkan kedua APK dengan nama persis seperti di [tabel integritas](docs/Verifikasi.md) dalam GitHub Release bertag `v0.6.0` agar URL unduhan aktif. Berkas produksi yang ditandatangani ulang memerlukan pembaruan ukuran dan SHA-256.
+2. Terbitkan kedua APK dengan nama persis seperti di [tabel integritas](docs/Verifikasi.md) dalam GitHub Release bertag `v0.7.0` agar URL unduhan aktif. Berkas produksi yang ditandatangani ulang memerlukan pembaruan ukuran dan SHA-256.
 3. Uji secara lokal lewat `python3 -m http.server 8000 --bind 127.0.0.1`. Buka `http://127.0.0.1:8000/`. Tema disimpan per situs. Laboratorium Visual memakai WebGL 2 dan memproses foto di perangkat pengunjung.
 
 ## Pengembangan

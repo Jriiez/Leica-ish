@@ -1,8 +1,8 @@
 # Pengujian antarmuka terisolasi
 
-`LayoutTest.kt` adalah sumber pengujian tambahan di luar 63 unit test utama. Jalankan dalam **salinan proyek terpisah** agar simulasi tidak mengubah APK kamera Anda.
+`LayoutTest.kt` adalah sumber pengujian tambahan di luar 72 unit test utama. Jalankan dalam **salinan proyek terpisah** agar simulasi tidak mengubah APK kamera Anda.
 
-1. Di salinan itu, salin `tools/ui/LayoutTest.kt` ke `app/src/test/java/id/fajri/leicaglass/`.
+1. Di salinan itu, salin `tools/ui/LayoutTest.kt` ke `app/src/test/java/id/jristudio/leicaish/`.
 2. Untuk simulasi saja, komentari pemanggilan `gpu.start()` di `MainActivity.kt`. Ganti pemanggilan `LiveGlass(…)` di `ui/Panels.kt` dan `ui/Controls.kt` dengan `Spacer(Modifier.matchParentSize())`. Robolectric memakai data lensa buatan dan tidak terhubung ke permukaan kamera.
 3. Tambahkan blok berikut pada akhir `app/build.gradle.kts` di salinan uji.
 

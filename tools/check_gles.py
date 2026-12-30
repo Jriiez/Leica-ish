@@ -110,6 +110,7 @@ W,H=144,192
 d,ctx=setup(192,192)
 tone=program("grade_frag")
 external=program("grade_frag",True)
+program("ingress_frag",True)
 glass=program("glass_frag")
 kernel=program("frost_frag")
 copy=program("blit_frag")
@@ -382,3 +383,36 @@ for f in [0.,.25,.50,.75,1.]:
     vals.append(render()[0])
 assert vals==[45,70,125,180,205],vals
 print("Clean encoder transition OK",vals)
+
+# The bottom half of a floating panel can sit outside the preview.
+# In screen coordinates intensity must increase monotonically, then stay put.
+gl.glUseProgram(glass)
+gl.glActiveTexture(0x84C0)
+ramp=gray([int(240*(1-y/(H-1))) for y in range(H) for x in range(W)])
+texture(W,H,ramp)
+gl.glActiveTexture(0x84C1)
+texture(W,H,ramp)
+uniform(glass,"sheet",1)
+uniform(glass,"sheetOrigin",0.,96.)
+uniform(glass,"sizePx",float(W),float(H))
+uniform(glass,"cameraPx",float(W),float(H))
+uniform(glass,"rim",0.)
+uniform(glass,"bend",0.)
+uniform(glass,"blur",.9)
+for material in [1,2]:
+    uniform(glass,"finish",material)
+    result=render()
+    levels=[pixel(result,72,y)[0] for y in [16,50,84,108,142,170]]
+    assert levels[0]<levels[1]<levels[2],levels
+    assert abs(levels[3]-levels[5])<=2,levels
+    print("Bottom sheet UV OK",levels)
+gl.glUseProgram(copy)
+uniform(copy,"transition",0)
+uniform(copy,"drift",0.)
+gl.glActiveTexture(0x84C0)
+texture(W,H,gray([220 if (x//4)%2 else 25 for y in range(H) for x in range(W)]))
+clear=render()
+uniform(copy,"drift",1.)
+hold=render()
+assert hold!=clear and statistics.pstdev(hold[::4])<statistics.pstdev(clear[::4])
+print("Held frame optical blur + crop OK")

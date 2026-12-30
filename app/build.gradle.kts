@@ -4,18 +4,18 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// Keep the installed application ID for upgrades from the Studio build.
+// New package identity starting in v0.7.0 (separate installation).
 val privateStore = providers.environmentVariable("LEICA_ISH_DEBUG_STORE").orNull
 android {
-    namespace = "id.fajri.leicaglass"
+    namespace = "id.jristudio.leicaish"
     compileSdk = 35
     buildToolsVersion = "35.0.0"
     defaultConfig {
-        applicationId = "id.fajri.leicaglass.studio"
+        applicationId = "id.jristudio.leicaish"
         minSdk = 30
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.6.0"
+        versionCode = 7
+        versionName = "0.7.0"
     }
     signingConfigs.getByName("debug") {
         if (!privateStore.isNullOrBlank()) storeFile = file(privateStore)

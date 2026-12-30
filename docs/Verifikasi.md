@@ -1,56 +1,46 @@
-# Leica-ish v0.6.0 · Verifikasi
+# Leica-ish v0.7.0 · Verifikasi
 
-Paket Android `id.fajri.leicaglass.studio`, versionCode 6, minSdk 30, targetSdk 35. Pengujian dilakukan pada mesin build. Perangkat yang menjadi acuan uji lapangan adalah POCO F6 (24069PC21G).
+## Identitas dan pemasangan
 
-## Hasil otomatis
+- ID, namespace dan JNI memakai `id.jristudio.leicaish`. Kode versi 7, nama versi 0.7.0, SDK minimum 30, target 35.
+- Android memasang versi ini terpisah dari versi lama. Izin, setelan aplikasi serta LUT pribadi tidak berpindah otomatis. Berkas media di galeri tetap dapat digunakan.
+- Kedua APK ditandatangani untuk pengujian dengan sertifikat SHA-256 `08b2d525c082fc58708a38625d16ada92132fedc1ac4ca871ec00cda76cf45ac`. Arsip tidak memuat kunci privat. Siapkan kunci sendiri untuk distribusi produksi. Untuk memperbarui instalasi dibutuhkan penanda tangan yang sesuai.
 
-| Pemeriksaan | Hasil |
-|---|---|
-| Build Android | Kedua APK berhasil dibangun dengan Gradle 8.9 dan JDK 17. Android Lint tidak menemukan masalah. Release diperkecil dengan R8. |
-| Logika kamera | 63 tes JVM lulus, termasuk cache, pemilihan fps, pengembalian format, jam presentasi lintas sensor dan interpolasi zoom. |
-| Antarmuka | 5 tes Robolectric API 34 lulus dengan kamera simulasi. Pengujian antarmuka terpisah dari pengujian OpenGL. |
-| OpenGL ES | Enam shader diuji di Mesa. Perbandingan sumber OES dan foto lulus untuk 64 kombinasi orientasi, cermin dan crop. Transisi encoder diuji pada lima titik. |
-| Noise sintetis | Simpangan baku selisih kanal merah dan biru turun dari 20,781 ke 7,817 pada sampel sintetis dengan tepi kontras. Hasil sensor asli dapat berbeda. |
-| Rust dan JNI | 3 tes Rust lulus termasuk data UV berselang-seling, padding dan batas buffer. Empat ABI memiliki simbol JNI yang sesuai. |
-| Paket dan sertifikat | Kedua APK lolos verifikasi tanda tangan dan alignment 16 KB. Identitas paket dan sertifikat uji cocok dengan Debug v0.5.0. |
-| Integritas APK | Isi enam shader dan empat pustaka JNI cocok dengan salinan proyek untuk kedua APK. |
-| Web | Chromium melalui HTTP lokal, dari 320 hingga 1360 piksel. Tautan antarhalaman, tema persisten, tab, menu ponsel, pencarian kode, WebGL 2, unggahan foto lokal, perbandingan, reset dan tampilan cadangan tanpa WebGL 2 lulus. |
-
-## Setelan kamera dalam simulasi
-
-Gambar di bawah diambil langsung dari pengujian Compose dengan Robolectric. Nama model dan pilihan format mencerminkan perangkat uji simulasi.
-
-| Foto | Video | Umum |
-|:---:|:---:|:---:|
-| ![Tab Foto](ui/Foto.png) | ![Tab Video](ui/Video.png) | ![Tab Umum](ui/Umum.png) |
-
-## Integritas
-
-Sertifikat uji SHA-256 `08b2d525c082fc58708a38625d16ada92132fedc1ac4ca871ec00cda76cf45ac`. Kedua APK ditandatangani untuk pengujian. Gunakan kunci terpisah untuk distribusi produksi dan simpan kunci privat di luar repositori.
-
-| APK | Byte | SHA-256 |
+| Berkas | Byte | SHA-256 |
 |---|---:|---|
-| Leica-ish-v0.6.0-release.apk | 3705656 | `70ab3e781190cd59f641d6b61b070c6f58f070c3aa3b0181e2499a9dc9c0b482` |
-| Leica-ish-v0.6.0-debug.apk | 25032145 | `f2ddf3162dd8e8650c6a59a70a45ffd56ffd73eafa78e5e92ae0fe6fa116e50b` |
+| `Leica-ish-v0.7.0-release.apk` | 3.854.173 | `87faa498f52cfb3eccba23eae4233a96a7705558ca188f65c8a312853f036632` |
+| `Leica-ish-v0.7.0-debug.apk` | 25.464.519 | `d1a31fa2b4904f3236805b31d44706fc3371e81460df7008f15d8f90388093ac` |
 
-## Urutan uji yang disarankan untuk POCO F6
+Angka di tabel berlaku untuk biner yang disertakan. Build ulang dengan lingkungan atau penanda tangan lain akan menghasilkan checksum berbeda.
 
-Uji di ruangan terang dahulu. Gunakan posisi tetap dan subjek bertekstur. Periksa juga hasil dengan cahaya redup.
+## Pengujian yang dijalankan
 
-1. Buka aplikasi setelah instalasi. Periksa urutan ultra lebar di Camera Info / Debug, lalu buka kembali untuk melihat status cache. Coba **Pindai ulang**. Bandingkan bidang pandang serta bagian gelap pada pratinjau dan foto.
-2. Di tempat terang, nonaktifkan laju otomatis. Uji HD 60 dan 4K 60 yang tersedia. Periksa laju sensor di laporan dan waktu antarframe MP4. Sebelum merekam, beralih ke 0,6× lalu 1× untuk memeriksa penyesuaian dan pemulihan format.
-3. Pilih HD 30 fps, 16:9, SDR. Rekam 20 detik sambil berganti 1× → 0,6× → 1×, lalu ulangi dari 0,6×. Periksa jumlah berkas, ketepatan audio, bidang pandang, jeda, orientasi dan riwayat sensor.
-4. Ketuk 1× → 5× → 1× beberapa kali dan periksa langkah zoom dalam video. Untuk uji 60 fps, salin hasil ke komputer dan jalankan `python3 tools/inspect_clip.py contoh.mp4 --fps 60`. Untuk perpindahan ID pada HD 30, gunakan `--fps 30` dan lihat videonya juga. Interval MP4 yang teratur dapat mencakup gambar yang ditahan selama kamera berganti.
-5. Uji panel FORMAT, Camera Info / Debug dan kapsul mode di atas latar terang dan gelap. Bandingkan Liquid Glass dengan Biasa. Periksa bahwa efek kaca tidak terlihat di foto atau video.
-6. Jika opsi 0,6× atau 60 fps tidak tersedia, simpan informasi ID, format, jalur kamera dan laju sensor di Camera Info / Debug untuk dibandingkan antarversi ROM. Kemampuan kamera bawaan dapat berbeda dari kemampuan yang dilaporkan ke aplikasi Camera2.
+| Lapisan | Hasil |
+|---|---|
+| Gradle 8.9 dan JDK 17 | Debug dan Release R8 berhasil. Lint Debug tanpa temuan. |
+| Paket APK | `aapt` memeriksa label, ID dan versi. `apksigner verify` berhasil untuk keduanya, termasuk tanda tangan v2. `zipalign -c -P 16 4` berhasil. |
+| JVM | 72 uji lulus. Termasuk pemilihan AE, lonjakan waktu saat awal, sumber HD dua arah, haptik, profil warna, antrean target dan penjadwalan 24/30/60 fps terhadap 60/90/120 Hz. |
+| Compose | 5 uji Robolectric API 34 terisolasi lulus. Ketukan lencana, menu dan tata letak diuji dalam simulasi. Kamera dan lapisan GPU diganti untuk uji UI ini. |
+| Rust dan JNI | 5 uji Rust lulus. Empat ABI memuat fungsi JNI dan kedua shader SPIR-V. Biner pustaka di dalam APK cocok dengan pustaka proyek. Segmen LOAD ELF selaras 16 KiB. |
+| Vulkan | SwiftShader Vulkan 1.3, 45 render pada 96 × 54 dan 45 pada 54 × 96. Pola asimetris, empat profil, tiga pilihan LUT bawaan, mode film dan ultra-wide. Pengujian memakai buffer komputer. |
+| OpenGL ES | Mesa llvmpipe, tautan OES dan 2D, 64 kombinasi orientasi, pencerminan dan crop. Pola gradasi panel bawah, sumber terakhir yang ditahan, blur dan pembauran frame lulus. |
+| MP4 | Alat `inspect_clip.py` membedakan sampel sintetis 30 fps dan 60 fps lewat timestamp. |
+| Web | Chromium dengan WebGL 2 lewat HTTP lokal pada 320, 390, 768 dan 1360 piksel. Tema, navigasi, tiga tab, pengaturan lab, bandingkan, reset, pencarian dan 78 salinan kode diperiksa. |
 
-## Pemeriksaan yang memerlukan ponsel
+## Uji lapangan yang masih diperlukan
 
-Tidak ada perangkat fisik terhubung. Hasil tes di atas tidak mengukur waktu buka kamera, RAM nyata, kelancaran rekaman, akurasi warna sensor, keberhasilan sesi HDR atau stabilisasi perangkat. Jalankan juga matriks di [panduan](Panduan.md).
+POCO F6 (24069PC21G) dan Google Pixel 7 belum terhubung ke lingkungan pengujian. Ulangi langkah berikut untuk setiap perangkat dan versi firmware. Catat **Camera Info / Debug** serta format yang dipilih.
 
-1. Pasang satu APK di atas instalasi 0.5.0 dengan sertifikat yang sama. Periksa pemulihan setelan, izin dan gambar terakhir. Pastikan menolak GPS dan mikrofon tidak menghalangi foto atau video senyap.
-2. Ambil gambar kartu warna dari titik yang sama menggunakan ketiga profil pada 0%, 50% dan 100%. Periksa TONA, kehangatan, tepi dan detail. Bandingkan JPEG dengan HEIF bila tersedia, kemudian klip SDR. Matikan Live, RAW dan resolusi sensor penuh untuk jalur HEIF.
-3. Periksa AF pada wajah bergerak dan kunci manual. Uji rasio, pencerminan depan, posisi watermark dan rotasi. Ketuk 1× lalu 5× dan seret kembali, termasuk melintasi batas ultra lebar saat merekam jika sesi mendukungnya.
-4. Rekam HD 30, HD 60 dan UHD yang tersedia dalam H.264 dan HEVC. Uji AOD saat kamera tetap di depan selama lebih dari tiga menit. Periksa penanda di pemutar berfitur bab dan jalankan `ffprobe -show_chapters klip.mp4`.
-5. Uji SLO-MO di lensa 60 fps, keluaran setengah kecepatan tanpa audio. Untuk HDR10+ periksa lensa belakang Android 13+ dengan profil HEVC 10-bit yang cocok. Verifikasi metadata HDR di file dan periksa perilaku jika firmware menolak konfigurasi. Pratinjau SDR tidak mereproduksi rentang cahaya HDR saat jalur ini aktif.
+1. Di VIDEO, mulai dari 1×. Periksa ketersediaan HD 60 dan 4K 60. Untuk setiap format yang tersedia, rekam selama satu menit, bergerak dari terang ke redup lalu kembali ke terang. Ulangi dengan laju otomatis aktif dan nonaktif. Pastikan 60 tetap dipilih. Bandingkan rentang AE dan laju sensor dengan waktu antarframe MP4.
+2. Di HD 30 fps, 16:9, SDR, aktifkan mikrofon dan rekam 20 detik. Pindah 1× → ultra-wide → 1× beberapa kali. Ulangi mulai dari ultra-wide. Periksa satu berkas, suara, perubahan sudut pandang dan jeda pada tiap pergantian. Gambar yang ditahan oleh GPU dapat menjaga timestamp walau sensor belum mengirim gambar baru.
+3. Ketuk 1× → 5× → 1×, cubit layar dan geser dial. Periksa transisi pada 60 Hz dan laju layar tertinggi. Pastikan zoom senyap saat haptik sistem mati dan pada perangkat tanpa kedua primitif.
+4. Arahkan kamera ke objek asimetris. Buka Lainnya dan Format dalam potret dan lanskap. Periksa posisi warna dan huruf di panel bawah. Uji ketiga profil cepat, B&W lewat Filter, LUT bawaan dan impor LUT 3D.
+5. Periksa Backend pada jalur warna biasa dan saat mengaktifkan LUT impor. Bandingkan gambar, frame terlewat, suhu dan daya pada pencahayaan, codec, durasi dan resolusi yang sama. Perlu pengujian nyata atas pertukaran AHardwareBuffer, fence Android, kamera, video, audio dan haptik.
 
+```sh
+adb shell am start -n id.jristudio.leicaish/.MainActivity
+python3 tools/inspect_clip.py rekam-60.mp4 --fps 60
+python3 tools/inspect_clip.py pindah-lensa.mp4 --fps 30
+```
+
+Tautan unduh GitHub Pages mengarah ke tag `v0.7.0`. Terbitkan APK dengan nama yang sama pada tag tersebut agar tombol unduh aktif.

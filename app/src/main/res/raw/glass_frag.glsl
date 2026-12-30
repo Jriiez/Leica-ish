@@ -5,7 +5,7 @@ layout(location=0) out vec4 color;
 uniform sampler2D frame, prior, frosted;
 uniform vec2 sizePx, tilt, cameraPx, sheetOrigin;
 uniform vec4 topBox, zoomBox, arcBox; // pusat dan ukuran dalam piksel layar, kiri atas
-uniform float density, blur, bend, rim, fade, scale, panelDp;
+uniform float drift, density, blur, bend, rim, fade, scale, panelDp;
 uniform int finish, edge, zebra, peaking, sheet;
 
 float lum(vec3 c) { return dot(c,vec3(.2126,.7152,.0722)); }
@@ -13,19 +13,20 @@ vec3 scene(vec2 p) {
     vec3 c = texture(frame,p).rgb;
     if (fade < 1.) {
         float t=smoothstep(0.,1.,fade);
-        vec2 q=(p-.5)*mix(1.,min(1.,scale),t)+.5;
+        vec2 q=(p-.5)*mix(1.-.024*drift,min(1.,scale),t)+.5;
         vec2 r=(p-.5)*mix(min(1.,1./max(scale,.01)),1.,t)+.5;
         c=mix(texture(prior,q).rgb,texture(frame,r).rgb,t);
     }
     return c;
 }
 
-// Panel dapat melampaui tepi jendela bidik. Pantulkan area luarnya,
-// sehingga bagian di bawah bingkai tidak meregangkan satu baris piksel.
+// Compose reports screen coordinates from the top left. Convert once to the
+// camera FBO's bottom-left convention. Never reflect the lower edge into a
+// second upside-down copy when the sheet extends below the viewfinder.
 vec2 cameraAt(vec2 px) {
-    vec2 s = (px + (sheet != 0 ? sheetOrigin : vec2(0.)))/cameraPx;
-    if (sheet != 0) s = 1.-abs(mod(s,2.)-1.);
-    return vec2(s.x,1.-s.y);
+    vec2 local = px + (sheet != 0 ? sheetOrigin : vec2(0.));
+    vec2 st = clamp(local / cameraPx, vec2(0.), vec2(1.));
+    return vec2(st.x, 1.0 - st.y);
 }
 vec3 diffuse(vec2 s) {
     if (blur <= .001) return scene(s);

@@ -1,0 +1,7 @@
+#version 450
+layout(location=0) out vec2 uv;
+void main() {
+    uv=vec2(float((gl_VertexIndex<<1)&2),float(gl_VertexIndex&2));
+    // Positive viewport. Row zero of each shared image is the same memory row.
+    gl_Position=vec4(uv*2.-1.,0.,1.);
+}

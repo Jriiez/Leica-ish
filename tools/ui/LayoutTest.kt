@@ -1,13 +1,13 @@
 @file:Suppress("UNCHECKED_CAST")
-package id.fajri.leicaglass
+package id.jristudio.leicaish
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.material3.*
 import androidx.test.core.app.ApplicationProvider
 import androidx.compose.ui.graphics.asAndroidBitmap
 import android.graphics.Bitmap
-import id.fajri.leicaglass.ui.*
-import id.fajri.leicaglass.model.*
+import id.jristudio.leicaish.ui.*
+import id.jristudio.leicaish.model.*
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.RobolectricTestRunner
@@ -47,23 +47,29 @@ class LayoutTest {
         fun hit(id:String) { icon(id).performClick();compose.waitForIdle() }
         try {
             label("FOTO").assertIsDisplayed()
-            save("v5-photo")
+            save("v7-photo")
+            press("LEICA AUTH")
+            label("LEICA VIBR").assertIsDisplayed()
+            press("LEICA VIBR")
+            label("STYLE ORIG").assertIsDisplayed()
+            press("STYLE ORIG")
+            Assert.assertEquals(Look.AUTHENTIC,kit.prefs.grade.look)
             icon("Zoom").performTouchInput { longClick(center,durationMillis=680L) }
             compose.waitForIdle()
-            save("v5-arc")
+            save("v7-arc")
             icon("Zoom").assert(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(
                 androidx.compose.ui.semantics.SemanticsProperties.ProgressBarRangeInfo))
             icon("Zoom").performTouchInput { swipeLeft() }
             hit("Kontrol cepat")
             label("EKSPOSUR").assertIsDisplayed()
-            save("v5-grid")
+            save("v7-grid")
             press("SETELAN")
             label("Setelan kamera").assertIsDisplayed()
-            save("v5-settings")
+            save("v7-settings")
             label("Video").performTouchInput { click() }
             compose.mainClock.advanceTimeBy(650)
             compose.waitForIdle()
-            save("v5-tab")
+            save("v7-tab")
             label("HDR10+").assertExists()
             press("Foto")
             compose.waitForIdle()
@@ -75,7 +81,7 @@ class LayoutTest {
             press("HEIF")
             Assert.assertTrue(kit.prefs.options.heif)
             press("Video")
-            save("v5-video-settings")
+            save("v7-video-settings")
             label("HDR10+").assertIsNotEnabled()
             press("Laju bingkai otomatis")
             Assert.assertFalse(kit.prefs.options.autoRate)
@@ -83,7 +89,7 @@ class LayoutTest {
             press("HEVC")
             Assert.assertTrue(kit.prefs.options.hevc)
             press("Umum")
-            save("v5-general")
+            save("v7-general")
             press("Perekaman AOD")
             Assert.assertTrue(kit.prefs.options.dim)
             press("Garis bantu")
@@ -102,7 +108,7 @@ class LayoutTest {
             }
             compose.waitForIdle()
             Assert.assertEquals(Style.RICH,kit.prefs.grade.style)
-            save("v5-style")
+            save("v7-style")
             icon("TONA").performTouchInput { click(center.copy(x=width*.82f)) }
             compose.mainClock.advanceTimeBy(550)
             compose.waitForIdle()
@@ -121,7 +127,7 @@ class LayoutTest {
             press("Reset")
             press("GLASS")
             label("Surface Tuner").assertIsDisplayed()
-            save("v5-glass")
+            save("v7-glass")
             press("Biasa")
             press("Classic Glass")
             Assert.assertEquals(Finish.CLASSIC,kit.prefs.glass.finish)
@@ -135,13 +141,13 @@ class LayoutTest {
             label("FOTO").performTouchInput { swipeRight() }
             compose.waitForIdle()
             Assert.assertEquals(Mode.VIDEO,kit.mode)
-            save("v5-video")
+            save("v7-video")
             hit("Kontrol cepat")
             label("AKSI").assertIsDisplayed()
-            save("v5-quick-video")
+            save("v7-quick-video")
             press("FORMAT")
             label("LAJU BINGKAI").assertIsDisplayed()
-            save("v5-format")
+            save("v7-format")
             press("4K")
             Assert.assertEquals(Quality.UHD,kit.prefs.video.quality)
             press("Lanjutan")
@@ -159,7 +165,7 @@ class LayoutTest {
                 press(mode.label)
                 Assert.assertEquals(mode,kit.mode)
             }
-            save("v5-night")
+            save("v7-night")
         } finally { kit.shutdown();kit.camera.destroy() }
     }
     @Test fun persistentOptions() {
@@ -179,7 +185,7 @@ class LayoutTest {
             val shadow=org.robolectric.Shadows.shadowOf(app)
             for(type in listOf("image/jpeg","image/heic","video/mp4")) {
                 val uri=android.net.Uri.parse("content://media/external/file/125")
-                kit.last=id.fajri.leicaglass.storage.Saved(uri,type,null)
+                kit.last=id.jristudio.leicaish.storage.Saved(uri,type,null)
                 kit.openGallery()
                 val intent=shadow.nextStartedActivity
                 Assert.assertEquals(android.content.Intent.ACTION_VIEW,intent.action)
@@ -187,7 +193,7 @@ class LayoutTest {
                 Assert.assertEquals(type,intent.type)
                 Assert.assertTrue(intent.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION!=0)
             }
-            kit.last=id.fajri.leicaglass.storage.Saved(android.net.Uri.parse("file:///bad"),"image/jpeg",null)
+            kit.last=id.jristudio.leicaish.storage.Saved(android.net.Uri.parse("file:///bad"),"image/jpeg",null)
             kit.openGallery()
             Assert.assertNull(shadow.nextStartedActivity)
         } finally {kit.shutdown();kit.camera.destroy()}
@@ -211,18 +217,18 @@ class LayoutTest {
         try {
             label("FOTO").assertIsDisplayed()
             Assert.assertTrue(kit.gpu.scene.aspect>1f)
-            save("v5-landscape")
+            save("v7-landscape")
             icon("Zoom 0,5×").assertIsDisplayed()
             icon("Zoom 2,5×").assertIsDisplayed()
             press("VIDEO")
             Assert.assertTrue(kit.gpu.scene.aspect>1f)
             hit("Resolusi video")
             label("FORMAT").assertIsDisplayed()
-            save("v5-land-format")
+            save("v7-land-format")
             hit("Tutup")
             icon("Zoom").performTouchInput { longClick(center,durationMillis=670) }
             compose.waitForIdle()
-            save("v5-land-dial")
+            save("v7-land-dial")
         } finally { kit.camera.destroy() }
     }
     @Test fun identity() {
@@ -234,10 +240,10 @@ class LayoutTest {
         icon.draw(android.graphics.Canvas(bmp))
         Assert.assertEquals(0,android.graphics.Color.alpha(bmp.getPixel(0,0)))
         Assert.assertEquals(255,android.graphics.Color.alpha(bmp.getPixel(128,128)))
-        File("v5-icon.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG,100,it) }
+        File("v7-icon.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG,100,it) }
         compose.setContent { MaterialTheme(colorScheme=darkColorScheme(primary=Gold)) { PermissionView({}, {}) } }
         compose.onNodeWithText("Leica-ish").assertIsDisplayed()
         compose.onNodeWithText("Izinkan kamera").assertIsDisplayed()
-        save("v5-permission")
+        save("v7-permission")
     }
 }
