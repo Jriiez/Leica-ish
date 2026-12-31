@@ -26,20 +26,7 @@ internal fun TunerBody(kit: Kit, panel: Panel, microphone: ()->Unit, open: (Pane
     val caps=info.capabilities
     when(panel) {
         Panel.GLASS -> {
-            Section("Gaya permukaan")
-            Choose(listOf("Biasa","Liquid Glass"),if (g.finish == Finish.LIQUID) 1 else 0) {
-                glass(g.copy(finish=if (it == 1) Finish.LIQUID else Finish.CLASSIC))
-            }
-            if (g.finish != Finish.LIQUID) {
-                Choose(listOf("Solid Matte","Classic Glass"),g.finish.ordinal) {
-                    glass(g.copy(finish=Finish.entries[it]))
-                }
-            }
-            when (g.finish) {
-                Finish.MATTE -> Detail("Hitam pekat dengan garis tipis. Blur dan refraksi dimatikan.")
-                Finish.CLASSIC -> Detail("Latar buram tanpa refraksi. Radius bisa disetel di bawah.")
-                Finish.LIQUID -> Detail("Cahaya mengikuti kemiringan. Refraksi membelokkan gambar di tepi kaca.")
-            }
+            GlassEditor(kit)
             if (g.finish != Finish.MATTE) {
                 val level = if (g.blur < .34f) "rendah" else if (g.blur < .67f) "sedang" else "tinggi"
                 Adjust("Radius blur · $level",g.blur) { glass(g.copy(blur=it)) }
@@ -148,7 +135,7 @@ internal fun TunerBody(kit: Kit, panel: Panel, microphone: ()->Unit, open: (Pane
                 TextButton(onClick={open(Panel.TOOLS)}) {Text("Alat")}
             }
             if(kit.mode.video) {
-                TextButton(onClick=kit::cycleStabilization,enabled=info.capabilities.stabilizers.size>1) {
+                if(info.capabilities.stabilizers.size>1) TextButton(onClick=kit::cycleStabilization) {
                     Text("Stabilisasi  ·  ${info.stabilizer.name}")
                 }
             } else TextButton(onClick={kit.camera.macro()}) {
@@ -161,7 +148,7 @@ internal fun TunerBody(kit: Kit, panel: Panel, microphone: ()->Unit, open: (Pane
                 Toggle("Coba pratinjau 60 fps",p.prefer60) {kit.update(p.copy(prefer60=it))}
             }
             Toggle("Mikrofon untuk video",kit.audio) {microphone()}
-            Toggle("Watermark model perangkat",p.watermark) {kit.update(p.copy(watermark=it))}
+            TextButton(onClick={open(Panel.WATERMARK)}) {Text("Watermark",color=Gold)}
             Toggle("Sudut bingkai",p.corners) {kit.update(p.copy(corners=it))}
             TextButton(onClick={open(Panel.GLASS)}) {Text("Surface Tuner")}
             TextButton(onClick={open(Panel.FORMAT)}) {Text("FORMAT  ·  LUT")}
@@ -189,7 +176,7 @@ internal fun TunerBody(kit: Kit, panel: Panel, microphone: ()->Unit, open: (Pane
             if(!available) Detail("Gunakan 1×. Resolusi penuh memerlukan ukuran JPEG 4:3 yang dibuka Camera2 di sesi biasa.")
         }
         Panel.ABOUT -> {
-            Section("Leica-ish  ·  v0.7.0")
+            Section("Leica-ish  ·  v0.8.0")
             Detail("${deviceName(android.os.Build.BRAND,android.os.Build.MODEL)}  ·  Foto dan klip tersimpan di DCIM/Leica-ish. Periksa lensa aktif di Camera Info / Debug.")
             Detail("SINEMATIK menggunakan warna khusus dan mengutamakan 24 fps. POTRET menyesuaikan zoom serta warna kulit. XPAN memotong ke 65:24. MALAM menggabungkan beberapa foto. Jaga posisi hingga proses pemotretan selesai.")
             Detail("Proyek independen tanpa afiliasi resmi dengan produsen perangkat atau Leica.")
@@ -222,16 +209,16 @@ private fun Detail(label: String) {
     Text(label,Modifier.padding(vertical=7.dp),color=Color(0xffe0e2e5),fontSize=13.sp,lineHeight=19.sp)
 }
 @Composable
-private fun Toggle(label: String, value: Boolean, change: (Boolean) -> Unit) {
+internal fun Toggle(label: String, value: Boolean, change: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min=51.dp).clickable(role=Role.Switch) { change(!value) },
         verticalAlignment=Alignment.CenterVertically) {
         Text(label,Modifier.weight(1f).padding(end=8.dp),fontSize=14.sp)
-        Switch(value,onCheckedChange=change)
+        LensSwitch(value,set=change)
     }
 }
 
 @Composable
-private fun Adjust(label: String, x: Float, range: ClosedFloatingPointRange<Float> = 0f..1f, change: (Float) -> Unit) {
+internal fun Adjust(label: String, x: Float, range: ClosedFloatingPointRange<Float> = 0f..1f, change: (Float) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(top=9.dp),horizontalArrangement=Arrangement.SpaceBetween) {
         Text(label,fontSize=14.sp)
         Text("${(x*100).roundToInt()}%",color=Gold,fontSize=14.sp)

@@ -1,12 +1,12 @@
 ## 01 · Mulai menggunakan Leica-ish
 
-Versi 0.7.0 dirancang agar pilihan lensa, resolusi dan stabilisasi mengikuti informasi yang diberikan Android. Gunakan perangkat dengan **Android 11 ke atas**, Camera2, OpenGL ES 3.0 dan dukungan tekstur kamera eksternal. Rekaman memerlukan konfigurasi EGL yang bisa dipakai encoder serta encoder AVC atau HEVC yang cocok. Ketersediaan setiap opsi bisa berbeda pada dua kamera di ponsel yang sama.
+Versi 0.8.0 dirancang agar pilihan lensa, resolusi dan stabilisasi mengikuti informasi yang diberikan Android. Gunakan perangkat dengan **Android 11 ke atas**, Camera2, OpenGL ES 3.0 dan dukungan tekstur kamera eksternal. Rekaman memerlukan konfigurasi EGL yang bisa dipakai encoder serta encoder AVC atau HEVC yang cocok. Ketersediaan setiap opsi bisa berbeda pada dua kamera di ponsel yang sama.
 
 | Langkah | Hasil yang diharapkan |
 |---|---|
-| Pasang satu APK versi 0.7.0 | ID baru `id.jristudio.leicaish` membuat aplikasi terpasang terpisah. Atur kembali izin, preferensi dan LUT lokal. |
+| Pasang satu APK versi 0.8.0 | Pembaruan dari v0.7.0 dapat mempertahankan data bila ID dan sertifikat sama. Versi sebelum v0.7.0 memakai ID berbeda. |
 | Izinkan kamera | Camera2 mencari kamera logis dan fisik. Probe tambahan hanya berjalan bila tidak ada jalur standar ultra-wide. |
-| Buka menu titik → SETELAN → Umum → Camera Info / Debug | Merek, model, ID perangkat kamera, panjang fokus, orientasi sensor, rentang zoom dan format aktif. |
+| Buka menu titik → SETELAN → Camera Info / Debug | Merek, model, ID perangkat kamera, panjang fokus, orientasi sensor, rentang zoom dan format aktif. |
 | Pilih VIDEO dan buka FORMAT | Pilih kombinasi resolusi, laju bingkai, rasio, LUT dan profil datar. Mikrofon harus diaktifkan tersendiri. |
 | Pilih MALAM dan tahan ponsel | Ikuti penghitung pengambilan. Setelah ekspor, pemberitahuan menunjukkan berapa gambar yang digabung. |
 
@@ -54,13 +54,13 @@ UI hanya mengirim perubahan lewat antrean kamera. Setiap konfigurasi sesi mendap
 - Geser bar mode hingga pilihan yang diinginkan berada di tengah. Lepaskan untuk berpindah mode. Thumbnail dan tombol ganti kamera kembali saat kapsul mengecil. Galeri sistem menangani ACTION_VIEW untuk URI MediaStore hasil terakhir, termasuk HEIF dan MP4. Jika belum ada hasil, tombol belum aktif.
 - **Foto** menampilkan kilat, Live dan kartu gaya. Pilih ikon kartu, geser di pratinjau, lalu ketuk atau seret skala **TONA** dan **KEHANGATAN**. Ketuk dua kali skala untuk kembali ke nol. Ikon penggeser membuka intensitas, kontras, vignette, grain dan tint. X kembali ke kamera dengan nilai saat ini.
 - **Video** menampilkan kilat dan lencana resolusi. Ketuk lencana atau buka menu titik → **FORMAT**. Pilih resolusi dan laju bingkai, lalu buka **Lanjutan** untuk rasio, LUT dan LOG. Tombol **AKSI** menggilir pilihan stabilisasi yang dilaporkan perangkat.
-- **Setelan kamera** dapat dibuka dari menu titik lewat SETELAN di Foto atau roda gigi di Video. Tab Foto dan Video menyediakan pengaturan khusus serta setelan mode Pro. Alat Pro mengikuti mode kamera aktif. Pelacakan memilih wajah terdeteksi dengan lebar terbesar dan memperbarui area AF/AE. Tahan layar untuk mengunci bila tersedia.
-- Di **Umum**, pilih petunjuk komposisi, fungsi volume, cermin, anti banding, suara dan penyimpanan mode. **Perekaman AOD** meredupkan jendela aplikasi sesudah tiga menit tanpa interaksi. Ketuk untuk pulih. Mengunci ponsel atau meninggalkan aplikasi mengakhiri rekaman. **Periksa pembaruan** membuka rilis GitHub melalui peramban.
+- **Pengaturan** dapat dibuka dari menu titik lewat SETELAN di Foto atau roda gigi di Video. Sentuh, tahan atau seret sakelar. Buka Rekam Video untuk memilih ukuran dan fps, Format untuk mengatur JPEG/HEIF dan H.264/HEVC, atau Pertahankan Pengaturan untuk membuka mode terakhir.
+- Di **Komposisi**, pilih grid, waterpas, tanda tengah serta cermin kamera depan. Di **Rekam Video**, aktifkan Perekaman AOD untuk meredupkan layar setelah tiga menit. Ketuk layar untuk menyalakannya lagi.
 - Lokasi mati pada pemasangan baru. Saat diaktifkan, aplikasi meminta izin dan menerima posisi selama kamera aktif. Hanya posisi terbaru yang masih valid dipakai pada foto dan video. Matikan jika tidak ingin membagikan koordinat di metadata.
 
 ## 04 · Material dan daya
 
-Pilih **Biasa** untuk menggunakan permukaan hitam (Solid Matte) atau kaca buram sederhana (Classic Glass). **Liquid Glass** menambahkan pembiasan di tepi, pemisahan warna tipis dan pantulan yang berubah saat ponsel dimiringkan. Sesuaikan Blur, Refraksi dan Kilau tepi di Surface Tuner.
+Buka **Pengaturan → Liquid Glass**. Ketuk VIDEO, FOTO atau PRO pada ilustrasi untuk melihat bentuk kapsul. Atur **Jernih → Berwarna**, gaya Liquid Glass, Buram atau Mati, serta Camera UI iOS 26 atau iOS 27. Pada Liquid Glass, sesuaikan blur, refraksi dan kilau tepi. UV mengacu pada area kamera di layar. Shader membalik Y satu kali dan meredam area di luar kamera agar baris piksel tepi tidak memanjang.
 
 GPU mengecilkan latar, lalu menyaringnya dengan Gaussian terpisah 13 tap horizontal dan vertikal. Pada tingkat blur yang tinggi, Liquid Glass mengulangnya dengan radius lebih kecil. Jarak dari tepi dan arah normal menentukan seberapa jauh cahaya dibelokkan. Latar yang terang menerima lapisan lebih gelap agar teks terbaca. Kaca, dial, zebra dan indikator fokus hanya muncul di layar. Latar panel memakai satu pembalikan koordinat vertikal dan pembatasan ke piksel tepi pratinjau. Panel bawah tidak lagi memantulkan gambar terbalik.
 
@@ -79,7 +79,7 @@ Jika metadata tersedia, perkiraan ekuivalen 35 mm dihitung dari panjang fokus fi
 | Rentang rasio kamera utama mencakup nilai di bawah 1× | Aplikasi mengubah `CONTROL_ZOOM_RATIO` pada permintaan berulang di sesi yang sama. Titik terendah dapat berupa 0,5×, 0,6× atau nilai lain. |
 | Lensa tele anggota kamera logis | Aplikasi meminta rasio sesuai perkiraan ekuivalen. Firmware memutuskan sensor mana yang dipakai, termasuk kemungkinan crop dalam cahaya rendah. |
 | Ultra lebar atau tele merupakan kamera terpisah | Sebelum merekam, aplikasi dapat membuka jalur fisik atau ID publik. Tampilan mempertahankan frame sebelumnya lalu membaur ke gambar baru. |
-| Sedang merekam di kamera terpisah | Untuk **HD 1080p 30 fps, 16:9, SDR**, aplikasi mempertahankan encoder, audio jika aktif dan satu MP4. Aplikasi memakai ulang permukaan dan perangkat kamera bila memungkinkan. Sumber 720p 30 bisa diperbesar dengan pemberitahuan. Telefoto terpisah, SLO-MO dan HDR10+ tidak memakai jalur ini. |
+| Sedang merekam di kamera terpisah | Untuk **1080p 30 fps, 16:9, SDR**, aplikasi mempertahankan encoder, audio jika aktif dan satu MP4. Aplikasi memakai ulang permukaan dan perangkat kamera bila memungkinkan. Sumber 720p 30 bisa diperbesar dengan pemberitahuan. Telefoto terpisah, SLO-MO dan HDR10+ tidak memakai jalur ini. |
 | Permintaan rasio ditolak | Saat merekam, pengontrol memulihkan permintaan terakhir yang diterima. Di luar rekaman, jalur ultra lebar berikutnya bisa diuji. |
 | Akses kamera dicabut atau perangkat terputus | Aplikasi mencoba menyelesaikan klip. Bila encoder belum menerima cukup data, file dapat gagal disimpan. |
 
@@ -117,7 +117,7 @@ Ini adalah fusi gambar yang telah diolah kamera dalam ruang SDR. Penyelarasan me
 
 ### Jalur warna grafis
 
-Setelah pratinjau aktif, lihat **Umum → Camera Info / Debug → Backend**. Aplikasi memeriksa `FEATURE_VULKAN_HARDWARE_VERSION` minimal 1.3, versi driver, impor buffer dan pertukaran fence. Saat tersedia, GLES menerima tekstur eksternal kamera dan menyiapkan orientasi ke `AHardwareBuffer`. Vulkan menjalankan pipeline grafis SPIR-V untuk warna pratinjau dan video SDR. EGL menerima hasil dari buffer kedua untuk pratinjau, transisi dan encoder. Jika pembukaan atau render Vulkan gagal, pengolah mencoba frame tersebut melalui OpenGL ES.
+Setelah pratinjau aktif, lihat **Camera Info / Debug → Backend**. Aplikasi memeriksa `FEATURE_VULKAN_HARDWARE_VERSION` minimal 1.3, versi driver, impor buffer dan pertukaran fence. Saat tersedia, GLES menerima tekstur eksternal kamera dan menyiapkan orientasi ke `AHardwareBuffer`. Vulkan menjalankan pipeline grafis SPIR-V untuk warna pratinjau dan video SDR. EGL menerima hasil dari buffer kedua untuk pratinjau, transisi dan encoder. Jika pembukaan atau render Vulkan gagal, pengolah mencoba frame tersebut melalui OpenGL ES.
 
 Kartu gaya, LUT 3D impor dan ekspor foto menggunakan OpenGL ES. Shader Vulkan menggunakan fungsi warna yang dihasilkan dari sumber GLSL bersama. HDR10+ memakai output langsung kamera. Hemat daya dan kestabilan antarperangkat perlu diukur terpisah.
 
@@ -146,7 +146,9 @@ Matriks sensor memakai `SENSOR_ORIENTATION`, arah kamera dan rotasi layar. Untuk
 3. Vertex shader menghitung koordinat sampel kamera pada tiga titik segitiga. Interpolator GPU meneruskan koordinat ke fragment shader. Pemetaan yang sama dipakai terbalik untuk daerah fokus.
 4. Eksportir JPEG menerapkan crop dan koreksi sensor sebelum menulis orientasi yang masih tersisa ke EXIF. Video potret disimpan pada ukuran encoder lanskap dengan putaran seperempat dan kompensasi pada metadata MP4. Video lanskap langsung memakai orientasi tekstur lanskap.
 
-Aktifkan **WATERMARK** atau **SETELAN → Foto → Watermark**. Label memadukan `Build.BRAND` dan `Build.MODEL` dengan profil warna. Spasi dan pengulangan merek dibersihkan. Nama yang panjang otomatis diperkecil. Jika ROM mengembalikan nomor model, nomor tersebut yang tampil. Aplikasi tidak mengganti nomor dengan nama dagang dari tabel perangkat.
+Buka **Pengaturan → Watermark**, lalu ketuk template. Pilih Leica Bar, Leica Chips, Leica Minimal, Reguler Kiri, Reguler Tengah, Jam & Lokasi, Check-In Biru, Check-In Hangat, Film 35mm, Film Cinema, Film Merah, Polaroid, Classic Bar atau Liquid Glass. Pada Liquid Glass, seret Tinggi, Lebar dan Kebulatan. Koordinat hanya muncul pada template lokasi saat izin dan posisi tersedia. Tulisan yang sudah tercetak pada piksel tetap terlihat meskipun metadata dihapus.
+
+**LIVE** menyimpan potongan AVC tanpa suara dengan sisi panjang sekitar 960 piksel dan target 24 fps. Durasi 1,5–3,0 detik dapat disetel setiap 0,1 detik. Ketika buffer penuh, 3,0 detik mencakup sekitar 2,0 detik sebelum dan 1,0 detik sesudah rana. Jika baru diaktifkan, bagian sesudah rana diperpanjang. XMP menyimpan posisi rana sebenarnya. Buffer terkompresi dibatasi 8 MiB. Jika klip gagal, foto tetap disimpan. Stabilisasi Standar memilih OIS atau EIS yang tersedia. Super ditampilkan jika keduanya didukung dan meminta EIS untuk gerak. Firmware mengendalikan stabilisasi yang benar-benar dipakai.
 
 MediaStore menerima file dengan status tertunda dan memublikasikannya setelah penulisan selesai. Apabila publikasi gagal, entri yang belum selesai dibersihkan. JPEG standar mendapat watermark bila dipilih. **FULL RES** menyimpan JPEG asli tanpa pemrosesan aplikasi, termasuk tanpa watermark dan LUT. DNG memuat data sensor dari kamera yang mendukung RAW. Motion menyisipkan klip singkat tanpa suara pada JPEG. Dukungan pemutaran Motion bergantung pada galeri.
 
@@ -154,9 +156,9 @@ MediaStore menerima file dengan status tertunda dan memublikasikannya setelah pe
 
 ### Format
 
-`CameraFormats` mencocokkan ukuran dan durasi minimum stream PRIVATE dan SurfaceTexture, rentang AE dan dukungan kecepatan tinggi dengan masukan permukaan encoder perangkat keras H.264 atau HEVC. Profil perekam dan durasi minimum MediaRecorder bisa memperkuat temuan. HD berarti 1920 × 1080 pada 16:9.
+`CameraFormats` mencocokkan ukuran dan durasi minimum stream PRIVATE dan SurfaceTexture, rentang AE dan dukungan kecepatan tinggi dengan masukan permukaan encoder perangkat keras H.264 atau HEVC. Profil perekam dan durasi minimum MediaRecorder bisa memperkuat temuan. 1080p berarti 1920 × 1080 pada 16:9.
 
-AE tetap `[60, 60]` didahulukan sebagai parameter sesi dan permintaan berulang jika kamera mengiklankannya. Alternatifnya ialah sesi kecepatan tinggi 60 atau 120 fps dengan pemilihan frame, sensor manual dengan waktu frame 16,67 ms, atau rentang AE variabel yang berakhir pada 60. Rentang variabel masih dapat melambat saat redup.
+AE tetap `[60, 60]` dipasang pada sesi dan permintaan berulang jika perangkat mendukungnya. Alternatifnya ialah sesi kecepatan tinggi 60 atau 120 fps dengan pemilihan frame, atau jalur sensor manual dengan periode 16,67 ms. Rentang AE variabel tidak cukup untuk mengaktifkan 60 fps. Saat cahaya redup bertahan sekitar 400 ms pada 60 fps atau ultra-wide, kompensasi otomatis menambah sekitar 0,36 EV selama kompensasi pengguna nol dan perangkat mendukungnya.
 
 Aplikasi mengukur 20 interval `SENSOR_TIMESTAMP` setelah melewati beberapa frame awal. Setelah 1,8 detik, tiga jendela berturut-turut di bawah 54 fps memicu pemberitahuan sekali. Pengukuran ini tidak menurunkan target atau menghapus pilihan 60. Bila kamera menolak konfigurasi, aplikasi dapat mencoba jalur lain. Ketuk kembali 60 di Format untuk mencoba lagi. Bandingkan laju sensor dengan hasil MP4.
 
@@ -191,7 +193,7 @@ Gunakan Android Studio, JDK 17, SDK 35, Build Tools 35.0.0, Gradle Wrapper 8.9, 
 ```sh
 ./gradlew :app:clean :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 adb devices -l
-adb install -r Leica-ish-v0.7.0-debug.apk
+adb install -r Leica-ish-v0.8.0-debug.apk
 adb shell am start -n id.jristudio.leicaish/.MainActivity
 adb logcat -s GlassCamera GlassGL GlassExport
 ```
@@ -217,9 +219,9 @@ Alat pertama menghitung fps dari durasi antar-timestamp, median, persentil ke-95
 |---|---|
 | Instalasi | Periksa ID aplikasi dan sertifikat uji. Beri izin ulang dan periksa backend aktif di Camera Info / Debug. |
 | Orientasi | Foto pola kotak dengan kamera belakang dan depan pada masing-masing arah. Bandingkan lingkaran, garis tepi, huruf dan posisi watermark pada JPEG. Ulangi untuk 3:4, 9:16, persegi dan Full. |
-| Pergantian lensa | Pilih HD 30 fps, 16:9, SDR. Rekam 20 detik sambil berganti 1× → 0,6× → 1×, lalu ulangi dari 0,6×. Periksa jumlah berkas, ketepatan audio, bidang pandang, jeda, orientasi dan riwayat sensor. |
+| Pergantian lensa | Pilih 1080p 30 fps, 16:9, SDR. Rekam 20 detik sambil berganti 1× → 0,6× → 1×, lalu ulangi dari 0,6×. Periksa jumlah berkas, ketepatan audio, bidang pandang, jeda, orientasi dan riwayat sensor. |
 | Deteksi dan cache | Buka aplikasi setelah instalasi. Periksa urutan ultra lebar di Camera Info / Debug, lalu buka kembali untuk melihat status cache. Coba **Pindai ulang**. Bandingkan bidang pandang serta bagian gelap pada pratinjau dan foto. |
-| Kelancaran | Uji HD 60 dan 4K 60 jika tersedia. Rekam satu menit dari terang ke redup dan kembali. Cocokkan pilihan, laju sensor dan timestamp MP4. Ulangi dengan laju otomatis aktif dan nonaktif. |
+| Kelancaran | Uji 1080p 60 dan 4K 60 jika tersedia. Rekam satu menit dari terang ke redup dan kembali. Cocokkan pilihan, laju sensor dan timestamp MP4. Ulangi dengan laju otomatis aktif dan nonaktif. |
 | Stabilisasi | Ulangi lintasan pendek dengan OFF, EIS dan OIS bila ada. Perhatikan getaran dan perubahan bidang pandang. Periksa metadata yang dikembalikan. |
 | Malam | Foto teks kecil di dekat lampu dengan flash mati. Bandingkan hasil FOTO dan MALAM dari titik yang sama. Ulangi dengan tangan bergerak di depan kamera. Periksa tag jumlah frame dan detail sorotan. |
 | Daya dan gangguan | Uji mode hemat daya, penolakan mikrofon, perpindahan aplikasi dan rotasi saat tidak merekam. Amati apakah kamera dapat dibuka kembali. |

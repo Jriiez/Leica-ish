@@ -29,7 +29,11 @@ class SettingsStore(context: Context) {
                 style=choice("style",Style.STANDARD)),
             glass = Glass(choice("finish", g.finish), p.getFloat("blur", g.blur),
                 p.getFloat("bend", g.bend), p.getFloat("rim", g.rim), choice("edge", g.edge),
-                p.getBoolean("tilt", true), p.getBoolean("guard", true), p.getInt("threshold", 20)),
+                p.getBoolean("tilt", true), p.getBoolean("guard", true), p.getInt("threshold",20),
+                p.getFloat("glassTint",g.tint).coerceIn(0f,1f),choice("cameraUi",g.ui)),
+            mark=MarkStyle(choice("markTemplate",Template.REG_LEFT),p.getFloat("markH",1f).coerceIn(.6f,1.6f),
+                p.getFloat("markW",.91f).coerceIn(.48f,1f),p.getFloat("markR",1f).coerceIn(0f,1f)),
+            live=LiveOptions(p.getInt("liveDs",30).coerceIn(15,30),choice("liveStab",LiveStab.STANDARD)),
             frame = choice("frame", d.frame),
             grid = p.getBoolean("grid", false), level = p.getBoolean("level", false),
             zebras = p.getBoolean("zebras", false), peaking = p.getBoolean("peaking", false),
@@ -101,6 +105,10 @@ class SettingsStore(context: Context) {
             .putBoolean("tilt", g.tilt).putBoolean("guard", g.guard).putInt("threshold", g.threshold)
             .putString("frame", s.frame.name).putBoolean("grid", s.grid).putBoolean("level", s.level)
             .putBoolean("zebras", s.zebras).putBoolean("peaking", s.peaking)
+            .putFloat("glassTint",g.tint).putString("cameraUi",g.ui.name)
+            .putString("markTemplate",s.mark.template.name).putFloat("markH",s.mark.height)
+            .putFloat("markW",s.mark.width).putFloat("markR",s.mark.round)
+            .putInt("liveDs",s.live.tenths).putString("liveStab",s.live.stabilization.name)
             .putBoolean("mark", s.watermark).putBoolean("fps", s.prefer60).apply()
     }
 }

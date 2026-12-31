@@ -37,7 +37,7 @@ internal val Hairline = Color.White.copy(.15f)
 internal val Mist = Color(0x54131619)
 internal enum class Panel(val title: String) {
     PRO("SETELAN PRO"), LOOKS("GAYA"), QUICK("Kontrol cepat"), FORMAT("FORMAT"), EV("EKSPOSUR"), GUIDE("PANDUAN"),
-    GLASS("Surface Tuner"), TONE("FILTER"), STYLE("GAYA"), CAMERA("PENGATURAN"),
+    GLASS("LIQUID GLASS"), LIVE("LIVE"), WATERMARK("WATERMARK"), TONE("FILTER"), STYLE("GAYA"), CAMERA("PENGATURAN"),
     DEBUG("Camera Info / Debug"), TOOLS("ALAT"), RES("FULL RES"), ABOUT("TENTANG"), RATIO("RASIO")
 }
 
@@ -279,7 +279,7 @@ internal fun ToolRow(kit: Kit, open: (Panel)->Unit, modifier: Modifier) {
                 VideoBadge(info.format ?: kit.prefs.video)
             }
         } else {
-            Tool("Live Motion",kit.encode && !info.fullRes && kit.mode!=Mode.NIGHT,{kit.motion=!kit.motion}) {
+            Tool("Live Motion",kit.encode && !info.fullRes && kit.mode!=Mode.NIGHT,{open(Panel.LIVE)}) {
                 Glyph(Symbol.MOTION,if(kit.motion&&!info.fullRes) Gold else Color.White,Modifier.size(21.dp),!kit.motion || info.fullRes)
             }
             Tool("Gaya warna",!info.fullRes,{open(Panel.LOOKS)}) {

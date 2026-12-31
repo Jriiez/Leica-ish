@@ -29,7 +29,8 @@ data class Shot(
     val scene: Scene, val device: Int, val mark: Boolean,
     val motion: CompletableFuture<File?>? = null,
     val time: Long = System.currentTimeMillis(),
-    val options:StudioOptions=StudioOptions(), val gps:Location?=null
+    val options:StudioOptions=StudioOptions(), val gps:Location?=null,
+    val style:MarkStyle=MarkStyle(),val liveTiming:LiveTiming=LiveTiming()
 ) {
     val residual = remainingRotation(device,scene.display)
     val base: String = "Leica-ish_" + SimpleDateFormat("yyyyMMdd_HHmmss_SSS",Locale.US).format(Date(time))
@@ -126,7 +127,7 @@ class LibraryWriter(
                 usedShort=fusion.usedShort
                 val out=fusion.bitmap
                 try {
-                    if (shot.mark) watermark(out,shot)
+                    if (shot.mark) Watermarks.draw(out,shot,result)
                     if (shot.options.heif && shot.motion==null && raw==null) {
                         asHeif=runCatching { writeHeif(file,out,shot,native) }.onFailure {
                             Log.w("GlassExport","HEIF",it)
@@ -161,7 +162,7 @@ class LibraryWriter(
             exif.setAttribute(Exif.TAG_MODEL,native?.getAttribute(Exif.TAG_MODEL) ?: Build.MODEL)
             exif.setAttribute(Exif.TAG_SOFTWARE,if (processed) "Leica-ish / ${shot.scene.grade.look.label}" else "Leica-ish / HAL")
             if (frames.size>1 || shot.scene.grade.night) {
-                exif.setAttribute(Exif.TAG_IMAGE_DESCRIPTION,"Leica-ish 0.7.0 | frames $used/${frames.size} | short $usedShort")
+                exif.setAttribute(Exif.TAG_IMAGE_DESCRIPTION,"Leica-ish 0.8.0 | frames $used/${frames.size} | short $usedShort")
             }
             val angle = if (processed || geometryOnly) exifAngle(shot.residual)
                         else exifAngle(jpegRotation(sensor,shot.device,front),front && shot.scene.mirror)
@@ -173,7 +174,7 @@ class LibraryWriter(
             val uri = publish(name,"image/jpeg") { out ->
                 file.inputStream().use { jpg ->
                     if (mp == null) jpg.copyTo(out)
-                    else mp.inputStream().use { clip -> MotionPhoto.write(jpg,clip,mp.length(),out) }
+                    else mp.inputStream().use { clip -> MotionPhoto.write(jpg,clip,mp.length(),out,shot.liveTiming.shutterUs) }
                 }
             }
             announce(uri,"image/jpeg")
@@ -231,7 +232,7 @@ class LibraryWriter(
             val draw = Matrix()
             check(sample.invert(draw))
             Canvas(output).drawBitmap(input,draw,Paint(Paint.FILTER_BITMAP_FLAG))
-            if (shot.mark) watermark(output,shot)
+            if (shot.mark) Watermarks.draw(output,shot)
             file.outputStream().use { check(output.compress(Bitmap.CompressFormat.JPEG,shot.options.quality,it)) }
         } finally { input.recycle(); output.recycle() }
     }
@@ -267,26 +268,4 @@ class LibraryWriter(
         check(file.length()>0)
     }
 
-    private fun watermark(out: Bitmap, shot: Shot) {
-        val canvas = Canvas(out)
-        canvas.translate(out.width*.5f,out.height*.5f)
-        canvas.rotate(-shot.residual.toFloat())
-        val w = if (shot.residual%180 == 0) out.width.toFloat() else out.height.toFloat()
-        val h = if (shot.residual%180 == 0) out.height.toFloat() else out.width.toFloat()
-        canvas.translate(-w*.5f,-h*.5f)
-        val unit = minOf(w,h) / 100f
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            textSize = 2.45f*unit
-            typeface = Typeface.create("sans-serif-medium",Typeface.NORMAL)
-            setShadowLayer(.3f*unit,0f,.1f*unit,Color.BLACK)
-        }
-        val label = "${deviceName(Build.BRAND, Build.MODEL)}   /   ${shot.scene.grade.look.label}"
-        val maxWidth = w - 9.6f * unit
-        val measured = paint.measureText(label)
-        if (measured > maxWidth) paint.textSize *= maxWidth / measured
-        canvas.drawText(label,4.8f*unit,h-3.6f*unit,paint)
-        paint.color = Color.rgb(218,46,48)
-        canvas.drawCircle(unit*3f,h-4.5f*unit,.85f*unit,paint)
-    }
 }

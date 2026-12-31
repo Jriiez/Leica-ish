@@ -20,6 +20,9 @@ object StreamPolicy {
     }
 
     fun ae60(ranges: List<IntRange>): IntRange? = ranges.filter { it.last==60 }.maxByOrNull { it.first }
+    // Only an exact range can keep AE from choosing 30 in low light.
+    fun lockedRoutes(ae:List<IntRange>, duration:Long, high:List<IntRange>, manual:Boolean, proof:Boolean) =
+        candidates(ae.filter { it==60..60 },duration,high,manual,proof)
     fun allowReduction(auto:Boolean, spec:VideoSpec?, slow:Boolean) = auto && !slow && spec!=null && spec.fps<60
     fun minimumNs(texture:Long, privateStream:Long):Long = when {
         texture<=0 -> privateStream.coerceAtLeast(0)
@@ -28,6 +31,7 @@ object StreamPolicy {
     }
     fun choose(list:List<VideoSpec>, wish:VideoSpec, ultra:Boolean): VideoSpec? {
         if (wish in list) return wish
+        if (!ultra && wish.fps==60) return null
         if (ultra && wish.fps==60 && list.none { it.fps==60 && it.quality>=Quality.FHD })
             return Formats.fallback(list) ?: Formats.nearest(list,wish)
         return Formats.nearest(list,wish)

@@ -405,7 +405,24 @@ for material in [1,2]:
     levels=[pixel(result,72,y)[0] for y in [16,50,84,108,142,170]]
     assert levels[0]<levels[1]<levels[2],levels
     assert abs(levels[3]-levels[5])<=2,levels
-    print("Bottom sheet UV OK",levels)
+    assert max(levels[-3:])<30,levels
+    # Prove that extending the panel below a strongly striped camera image
+    # does not propagate the final texel row into the dark controls.
+    stripe=gray([225 if (x//11)%2 else 15 for y in range(H) for x in range(W)])
+    gl.glActiveTexture(0x84C0)
+    texture(W,H,stripe)
+    gl.glActiveTexture(0x84C1)
+    texture(W,H,stripe)
+    uniform(glass,"glassTint",.35)
+    striped=render()
+    assert abs(pixel(striped,60,60)[0]-pixel(striped,72,60)[0])>12
+    for y in (112,140,171):
+        assert abs(pixel(striped,60,y)[0]-pixel(striped,72,y)[0])<4
+    texture(W,H,ramp)
+    uniform(glass,"glassTint",0.)
+    gl.glActiveTexture(0x84C0)
+    texture(W,H,ramp)
+    print("Bottom sheet UV, tint and offscreen stripe rejection OK",levels)
 gl.glUseProgram(copy)
 uniform(copy,"transition",0)
 uniform(copy,"drift",0.)

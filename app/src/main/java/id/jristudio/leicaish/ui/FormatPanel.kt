@@ -39,14 +39,15 @@ private fun RowScope.Option(label:String, active:Boolean, enabled:Boolean, tap:(
 }
 
 @Composable
-internal fun FormatPanel(kit: Kit) {
+internal fun FormatPanel(kit: Kit, settings:Boolean=false) {
     val info=kit.info
     val caps=info.capabilities
     val p=kit.prefs
     var advanced by remember { mutableStateOf(false) }
     val available=if(kit.mode==Mode.SLOW) caps.videos.filter {it.fps==60} else caps.videos
-    val fmt=info.format ?: Formats.nearest(available,p.video)
-    val video=kit.mode.video
+    val fmt=info.format.takeIf { kit.mode.video } ?: p.video.takeIf {it.fps==60} ?: Formats.nearest(available,p.video)
+    val compatible=if(fmt?.fps==60) available.filter { it.fps==60 } else available
+    val video=kit.mode.video || settings
     val import=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if(uri!=null) kit.importCube(uri)
     }
@@ -56,7 +57,7 @@ internal fun FormatPanel(kit: Kit) {
     if(video) {
         FormatLine("RESOLUSI") {
             Quality.entries.forEach { quality ->
-                val choices=available.filter { it.quality==quality && it.gate==fmt?.gate }
+                val choices=compatible.filter { it.quality==quality && it.gate==fmt?.gate }
                 val next=Formats.nearest(choices,fmt ?: p.video)
                 Option(quality.label,fmt?.quality==quality,info.ready && next!=null) {
                     next?.let(kit::setFormat)
@@ -76,14 +77,23 @@ internal fun FormatPanel(kit: Kit) {
         }
         if (fmt in caps.needsHevc && !p.options.hevc) Text("Format ini menggunakan HEVC",color=Gold,fontSize=12.sp)
         if (fmt?.fps==60) {
-            val measured=if (info.sensorRate>0) "Sensor ${kotlin.math.round(info.sensorRate).toInt()} fps" else "Mengukur sensor…"
-            Text("Target 60 fps · $measured",Modifier.fillMaxWidth(),textAlign=TextAlign.Center,
-                fontSize=12.sp,color=if(info.sensorRate>0 && info.sensorRate<54) Gold else Ash)
+            val blocked=info.ready && info.format==null && (kit.mode.video || fmt !in available)
+            val label=when {
+                blocked && fmt in available -> "Sesi ditolak. Ketuk 60 untuk mencoba lagi atau pilih format lain."
+                blocked -> "60 fps tidak tersedia di sini. Pilih format lain."
+                kit.mode.video && info.sensorRate>0 -> "Target 60 fps · sensor ${kotlin.math.round(info.sensorRate).toInt()} fps"
+                else -> "Target 60 fps"
+            }
+            Text(label,Modifier.fillMaxWidth(),textAlign=TextAlign.Center,
+                fontSize=12.sp,color=if(blocked || kit.mode.video && info.sensorRate>0 && info.sensorRate<54) Gold else Ash)
+            if (blocked) Formats.fallback(available)?.let { other ->
+                TextButton(onClick={kit.setFormat(other)}) { Text("Pilih ${other.title}") }
+            }
         }
         if(!advanced) return
         FormatLine("OPEN GATE") {
             Gate.entries.forEach { gate ->
-                val next=Formats.nearest(available.filter { it.gate==gate },fmt ?: p.video)
+                val next=Formats.nearest(compatible.filter { it.gate==gate },fmt ?: p.video)
                 Option(gate.label,fmt?.gate==gate,info.ready && next!=null) {next?.let(kit::setFormat)}
             }
         }
@@ -91,7 +101,7 @@ internal fun FormatPanel(kit: Kit) {
         val fast=fmt?.copy(fps=60) in available
         Text("HW  ·  8K ${answer(caps.camera8k)}   ·   4K ${answer(can4)}   ·   60fps ${answer(fast)}",
             Modifier.fillMaxWidth().padding(top=5.dp),fontSize=10.sp,lineHeight=15.sp,color=Ash,textAlign=TextAlign.Center)
-        Text(info.format?.title ?: "Rekaman tidak tersedia",Modifier.fillMaxWidth().padding(bottom=7.dp),
+        Text(fmt?.title ?: "Rekaman tidak tersedia",Modifier.fillMaxWidth().padding(bottom=7.dp),
             fontSize=10.sp,lineHeight=14.sp,color=Color.White.copy(.86f),textAlign=TextAlign.Center)
         if(p.options.hdrPlus && fmt in caps.hdrPlus && kit.mode!=Mode.SLOW) {
             Text("HDR10+ memakai warna kamera. Matikan HDR10+ untuk memakai LUT dan LOG.",color=Gold,fontSize=12.sp)

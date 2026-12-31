@@ -150,6 +150,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         kit.locations.listen(false)
         kit.dimmed=false
         kit.stop()
+        kit.gpu.suspendLive()
         kit.camera.pause()
         displays.unregisterDisplayListener(screenListener)
         orientation.disable()
@@ -399,9 +400,9 @@ class Kit(private val app: Context) {
         if (value == Mode.PORTRAIT && !info.front && !old.video) camera.setZoom(min(2f,info.maxZoom),true)
     }
     fun setFormat(value: VideoSpec) {
-        if (busy || !mode.video || value !in info.capabilities.videos) return
+        if (busy || value !in info.capabilities.videos) return
         update(prefs.copy(video=value))
-        camera.format(value)
+        if(mode.video) camera.format(value)
     }
     fun cycleStabilization() {
         val values = info.capabilities.stabilizers
@@ -471,11 +472,11 @@ class Kit(private val app: Context) {
         } else {
             val clip = if (motion && encode && !info.fullRes && mode != Mode.NIGHT) CompletableFuture<File?>() else null
             val allowHeif=info.capabilities.heif && !info.rawActive && clip==null && !info.fullRes
-            val shot = Shot(frame,device,prefs.watermark,clip,options=prefs.options.copy(heif=prefs.options.heif && allowHeif),gps=gps)
+            val shot = Shot(frame,device,prefs.watermark,clip,options=prefs.options.copy(heif=prefs.options.heif && allowHeif),gps=gps,style=prefs.mark)
             runCatching { shutterSound() }
             processing = true
             pulse++
-            if (clip != null) gpu.record(angle,false,true,{}, { clip.complete(it) })
+            if (clip != null) gpu.captureLive(angle,prefs.live,shot.liveTiming,clip)
             camera.capture(shot) { main.post { processing = false } }
         }
     }

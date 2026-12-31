@@ -26,12 +26,14 @@ import kotlin.math.roundToInt
 
 private val CardInk=Color(0xff1c1c1e)
 private val Muted=Color(0xffa2a2a7)
-private val ActiveBlue=Color(0xff287dfa)
+@Composable
+private fun Category(label:String) {
+    Text(label,Modifier.padding(start=12.dp,top=13.dp),color=Muted,fontSize=14.sp,fontWeight=FontWeight.Medium)
+}
 
 @Composable
 private fun Group(children:@Composable ColumnScope.()->Unit) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(CardInk)
-        .padding(vertical=3.dp),content=children)
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(CardInk),content=children)
 }
 
 @Composable
@@ -40,7 +42,8 @@ private fun Setting(title:String, description:String="", value:String="", checke
     val interaction=if(checked!=null) Modifier.toggleable(checked,enabled,Role.Switch){tap()}
         else Modifier.clickable(enabled,role=Role.Button,onClick=tap)
     Row(Modifier.fillMaxWidth().alpha(if(enabled) 1f else .58f).then(interaction)
-        .heightIn(min=54.dp).padding(horizontal=16.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
+        .drawBehind {drawLine(Color(0xff37373a),androidx.compose.ui.geometry.Offset(16.dp.toPx(),size.height),androidx.compose.ui.geometry.Offset(size.width,size.height),.7.dp.toPx())}
+        .heightIn(min=54.dp).padding(horizontal=16.dp,vertical=if(checked!=null) 6.dp else 13.dp),verticalAlignment=Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title,color=Color.White,fontSize=16.5.sp,lineHeight=21.sp,letterSpacing=(-.22).sp)
             if(description.isNotEmpty()) Text(description,Modifier.padding(top=3.dp),fontSize=13.5.sp,
@@ -48,13 +51,9 @@ private fun Setting(title:String, description:String="", value:String="", checke
         }
         Spacer(Modifier.width(12.dp))
         if(checked!=null) {
-            val x by animateDpAsState(if(checked) 22.dp else 3.dp,spring(stiffness=460f),label="Sakelar")
-            val ink by animateColorAsState(if(checked) ActiveBlue else Color(0xff555558),label="Sakelar aktif")
-            Box(Modifier.size(46.dp,27.dp).background(ink,CircleShape)) {
-                Box(Modifier.offset { IntOffset(x.roundToPx(),3.dp.roundToPx()) }.size(21.dp).background(Color.White,CircleShape))
-            }
+            LensSwitch(checked,enabled) {if(it!=checked) tap()}
         } else {
-            if(value.isNotBlank()) Text(value,color=Muted,fontSize=14.sp,lineHeight=18.sp,modifier=Modifier.widthIn(max=105.dp))
+            if(value.isNotBlank()) Text(value,color=Muted,fontSize=14.sp,lineHeight=18.sp,modifier=Modifier.widthIn(max=147.dp))
             Glyph(Symbol.BACK,Color(0xff808085),Modifier.size(18.dp).rotate(180f))
         }
     }
@@ -89,9 +88,7 @@ internal fun SettingsPage(kit:Kit,audio:()->Unit,selection:MutableIntState,open:
     val caps=info.capabilities
     val context=LocalContext.current
     val scroll=key(tab) { rememberScrollState() }
-    val small by remember(scroll) { derivedStateOf { scroll.value>60 } }
-    val model=remember { deviceName(Build.BRAND,Build.MODEL) }
-    val spec=info.format ?: Formats.nearest(caps.videos,p.video)
+    val spec=info.format.takeIf {kit.mode.video} ?: p.video
     val canHdr=spec in caps.hdrPlus && kit.mode!=Mode.SLOW
     val canHevc=spec in caps.hevc
     fun save(value:StudioOptions)=kit.options(value)
@@ -105,43 +102,47 @@ internal fun SettingsPage(kit:Kit,audio:()->Unit,selection:MutableIntState,open:
     }
     Box(Modifier.fillMaxSize().background(Color.Black)
         .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top+WindowInsetsSides.Horizontal))) {
-        val compact=small || shortScreen
         Column(Modifier.align(Alignment.TopCenter).widthIn(max=650.dp).fillMaxSize()
-            .padding(horizontal=12.dp).padding(top=if(shortScreen) 0.dp else 16.dp)) {
-            Box(Modifier.fillMaxWidth().height(51.dp),contentAlignment=Alignment.Center) {
-                IconButton(onClick=back,modifier=Modifier.align(Alignment.CenterStart).semantics { contentDescription="Kembali" }) {
-                    Glyph(Symbol.BACK,Color.White,Modifier.size(28.dp))
+            .padding(horizontal=14.dp).padding(top=if(shortScreen) 0.dp else 9.dp)) {
+            Box(Modifier.fillMaxWidth().height(58.dp),contentAlignment=Alignment.Center) {
+                IconButton(onClick={if(tab==0) back() else selection.intValue=0},
+                    modifier=Modifier.align(Alignment.CenterStart).size(42.dp)
+                    .background(Color.White.copy(.11f),CircleShape).border(1.dp,Color.White.copy(.13f),CircleShape)
+                    .semantics {contentDescription=if(tab==0) "Kembali ke kamera" else "Pengaturan utama"}) {
+                    Glyph(Symbol.BACK,Color.White,Modifier.size(21.dp))
                 }
-                if(compact) Text("Setelan kamera",color=Color.White,fontSize=18.sp,fontWeight=FontWeight.Medium)
-                IconButton(onClick={open(Panel.ABOUT)},modifier=Modifier.align(Alignment.CenterEnd)
-                    .semantics { contentDescription="Info Leica-ish" }) { Glyph(Symbol.INFO,Color.White,Modifier.size(24.dp)) }
+                Text(listOf("Pengaturan","Rekam Video","Format","Pertahankan Pengaturan")[tab],
+                    Modifier.padding(horizontal=50.dp),fontSize=17.sp,fontWeight=FontWeight.SemiBold,
+                    color=Color.White,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                if(tab==0) IconButton(onClick={open(Panel.ABOUT)},modifier=Modifier.align(Alignment.CenterEnd)
+                    .semantics {contentDescription="Info Leica-ish"}) {Glyph(Symbol.INFO,Color.White,Modifier.size(23.dp))}
             }
-            AnimatedVisibility(!compact,enter=expandVertically()+fadeIn(),exit=shrinkVertically()+fadeOut()) {
-                Text("Setelan kamera",Modifier.padding(start=12.dp,top=10.dp,bottom=17.dp),
-                    color=Color.White,fontSize=31.sp,fontWeight=FontWeight.Normal,letterSpacing=(-.85).sp)
-            }
-            Box(Modifier.fillMaxWidth().height(43.dp).clip(CircleShape).background(Color(0xff242426))
-                .padding(3.dp)) {
-                val dx by animateFloatAsState(tab.toFloat(),spring(dampingRatio=.88f,stiffness=490f),label="Tab")
-                Box(Modifier.fillMaxWidth(1f/3f).fillMaxHeight().graphicsLayer { translationX=size.width*dx }
-                    .background(Color(0xff464649),CircleShape))
-                Row(Modifier.fillMaxSize()) {
-                    listOf("Foto","Video","Umum").forEachIndexed { i,name ->
-                        Box(Modifier.weight(1f).fillMaxHeight().clip(CircleShape).semantics { selected=tab==i }
-                            .clickable(role=Role.Tab) { selection.intValue=i },contentAlignment=Alignment.Center) {
-                            Text(name,fontSize=14.5.sp,color=Color.White,fontWeight=if(tab==i) FontWeight.Medium else FontWeight.Normal)
-                        }
-                    }
-                }
-            }
-            Spacer(Modifier.height(12.dp))
             key(tab) {
-                Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll).padding(bottom=26.dp),
-                    verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll).padding(top=10.dp,bottom=42.dp),
+                    verticalArrangement=Arrangement.spacedBy(11.dp)) {
                     when(tab) {
                         0 -> {
                             Group {
-                                Setting("Watermark",model,checked=p.watermark) {kit.update(p.copy(watermark=!p.watermark))}
+                                Setting("Rekam Video",value="${spec.quality.label} pada ${spec.fps} fps",
+                                    enabled=caps.videos.isNotEmpty()){selection.intValue=1}
+                                Setting("Format",value=if(o.heif && caps.heif) "HEIF" else "JPEG"){selection.intValue=2}
+                                Setting("Pertahankan Pengaturan"){selection.intValue=3}
+                                Setting("Mikrofon",checked=kit.audio,tap=audio)
+                                Choice("Fungsi tombol Volume",Volume.entries.map {it.title},o.volume.ordinal) {save(o.copy(volume=Volume.entries[it]))}
+                            }
+                            Category("Komposisi")
+                            Group {
+                                Setting("Kisi (Grid)",checked=p.grid){kit.update(p.copy(grid=!p.grid))}
+                                Setting("Waterpas (Level)",checked=p.level){kit.update(p.copy(level=!p.level))}
+                                Setting("Cerminkan Kamera Depan",checked=o.mirror){save(o.copy(mirror=!o.mirror))}
+                                Setting("Garis bantu lainnya"){open(Panel.GUIDE)}
+                            }
+                            Category("Pengambilan Foto")
+                            Group {
+                                Setting("Gaya Fotografi",value=p.grade.look.label,enabled=!kit.mode.video){open(Panel.LOOKS)}
+                                Setting("Live Photo",value=if(kit.motion) "${p.live.tenths/10f} d" else "Mati",
+                                    enabled=kit.encode && !kit.mode.video && !info.fullRes && kit.mode!=Mode.NIGHT){open(Panel.LIVE)}
+                                Setting("Watermark",value=if(p.watermark) p.mark.template.title else "Mati"){open(Panel.WATERMARK)}
                             }
                             Group {
                                 val wide=caps.wideMm.roundToInt()
@@ -153,12 +154,6 @@ internal fun SettingsPage(kit:Kit,audio:()->Unit,selection:MutableIntState,open:
                                 Tracking(false)
                             }
                             Group {
-                                Choice("Format gambar",if(caps.heif) listOf("JPEG","HEIF") else listOf("JPEG"),
-                                    if(o.heif && caps.heif) 1 else 0,if(caps.heif) "Live, RAW dan resolusi penuh memakai JPEG."
-                                    else "Encoder HEIF tidak tersedia.") {save(o.copy(heif=it==1))}
-                                Choice("Kualitas gambar",listOf("Tinggi","Standar"),if(o.high) 0 else 1) {save(o.copy(high=it==0))}
-                            }
-                            Group {
                                 Choice("Tipe rana",Shutter.entries.map {it.title},o.shutter.ordinal,
                                     "Pilih tombol, sentuhan pada layar, atau timer.") {save(o.copy(shutter=Shutter.entries[it]))}
                                 Setting("Setelan mode Pro","RAW, fokus, histogram dan kurva cahaya") {open(Panel.PRO)}
@@ -168,40 +163,7 @@ internal fun SettingsPage(kit:Kit,audio:()->Unit,selection:MutableIntState,open:
                                 Setting("Resolusi sensor",value="${info.mp} MP",enabled=kit.mode==Mode.PHOTO) {open(Panel.RES)}
                                 Setting("Pratinjau 60 fps","Jika didukung oleh lensa dan suhu perangkat.",checked=p.prefer60) {kit.update(p.copy(prefer60=!p.prefer60))}
                             }
-                        }
-                        1 -> {
-                            Group {
-                                Choice("Pengkodean video",if(canHevc) listOf("H.264","HEVC") else listOf("H.264"),
-                                    if(canHevc && o.hevc) 1 else 0,if(canHevc) "" else "HEVC tidak tersedia untuk format ini.") {
-                                    save(o.copy(hevc=it==1,hdrPlus=it==1 && o.hdrPlus))
-                                }
-                                Setting("HDR10+",if(canHdr) "Video HEVC 10-bit dari kamera. Pratinjau SDR tanpa gaya Leica, LOG, atau LUT."
-                                    else "Perlu profil HEVC HDR10+ dan pratinjau SDR yang bisa dipakai bersamaan.",
-                                    checked=canHdr && o.hdrPlus,enabled=canHdr) {
-                                    save(o.copy(hdrPlus=!o.hdrPlus,hevc=true))
-                                }
-                                Tracking(true)
-                                Setting("Laju bingkai otomatis","Pada 24/30 fps, sesuaikan laju saat redup atau panas. Target 60 fps tetap dipertahankan.",
-                                    checked=o.autoRate) {save(o.copy(autoRate=!o.autoRate))}
-                                Setting("Izinkan tandai video","Ketuk Tandai saat merekam. Lihat penanda di pemutar yang mendukung bab MP4.",
-                                    checked=o.tags) {save(o.copy(tags=!o.tags))}
-                            }
-                            Group {
-                                Setting("Setelan mode Pro","Stabilisasi, alat bantu, LUT dan LOG") {open(Panel.PRO)}
-                                Setting("Mikrofon",checked=kit.audio,tap=audio)
-                            }
-                        }
-                        else -> {
-                            Group {
-                                Setting("Garis bantu","Grid, pelurus dan tanda tengah") {open(Panel.GUIDE)}
-                                Setting("Perekaman AOD","Redupkan layar setelah 3 menit tanpa sentuhan. Ketuk untuk menyalakan kembali.",
-                                    checked=o.dim) {save(o.copy(dim=!o.dim))}
-                                Setting("Cermin kamera depan","Balik pratinjau dan hasil swafoto secara horizontal.",checked=o.mirror) {save(o.copy(mirror=!o.mirror))}
-                                Choice("Fungsi tombol Volume",Volume.entries.map {it.title},o.volume.ordinal) {save(o.copy(volume=Volume.entries[it]))}
-                                Setting("Pertahankan setelan","Buka kembali mode terakhir. Gaya warna dan format selalu disimpan.",checked=o.rememberMode) {
-                                    save(o.copy(rememberMode=!o.rememberMode,lastMode=kit.mode))
-                                }
-                            }
+                            Category("Suara & lokasi")
                             Group {
                                 Setting("Bunyi rana","Mengikuti mode hening perangkat.",checked=o.sound) {save(o.copy(sound=!o.sound))}
                                 Choice("Efek bunyi rana",listOf("Film","Klik"),if(o.film) 0 else 1,enabled=o.sound) {save(o.copy(film=it==0))}
@@ -216,13 +178,54 @@ internal fun SettingsPage(kit:Kit,audio:()->Unit,selection:MutableIntState,open:
                                     checked=o.location) {if(o.location) save(o.copy(location=false)) else kit.requestLocation()}
                             }
                             Group {
-                                Setting("Permukaan",value=p.glass.finish.label) { open(Panel.GLASS) }
+                                Setting("Liquid Glass",value=p.glass.finish.label) { open(Panel.GLASS) }
                                 Setting("Camera Info / Debug","Lensa, sensor dan laporan perekaman") {open(Panel.DEBUG)}
-                                Setting("Periksa pembaruan","Versi saat ini 0.7.0",value="GitHub") {
+                                Setting("Periksa pembaruan","Versi saat ini 0.8.0",value="GitHub") {
                                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/Jriiez/Leica-ish/releases/latest"))) }
                                         .onFailure {kit.message("Peramban tidak tersedia")}
                                 }
                             }
+                        }
+                        1 -> {
+                            Group {
+                                Column(Modifier.padding(13.dp)){FormatPanel(kit,true)}
+                            }
+                            Group {
+                                if(kit.mode.video && caps.stabilizers.size>1) {
+                                    Choice("Stabilisasi",caps.stabilizers.map {if(it==Stabilizer.OFF) "Mati" else it.name},
+                                        caps.stabilizers.indexOf(info.stabilizer)) {kit.camera.stabilize(caps.stabilizers[it])}
+                                }
+                                Tracking(true)
+                                Setting("Laju bingkai otomatis","Pada 24/30 fps, sesuaikan laju saat redup atau panas. Target 60 fps tetap dipertahankan.",
+                                    checked=o.autoRate) {save(o.copy(autoRate=!o.autoRate))}
+                                Setting("Izinkan tandai video","Ketuk Tandai saat merekam. Lihat penanda di pemutar yang mendukung bab MP4.",
+                                    checked=o.tags) {save(o.copy(tags=!o.tags))}
+                                Setting("Perekaman AOD","Redupkan layar setelah 3 menit tanpa sentuhan.",
+                                    checked=o.dim) {save(o.copy(dim=!o.dim))}
+                            }
+                        }
+                        2 -> {
+                            Group {
+                                Choice("Format gambar",if(caps.heif) listOf("JPEG","HEIF") else listOf("JPEG"),
+                                    if(o.heif && caps.heif) 1 else 0,if(caps.heif) "Live, RAW dan resolusi penuh memakai JPEG."
+                                    else "Encoder HEIF tidak tersedia.") {save(o.copy(heif=it==1))}
+                                Choice("Kualitas gambar",listOf("Tinggi","Standar"),if(o.high) 0 else 1) {save(o.copy(high=it==0))}
+                            }
+                            Group {
+                                Choice("Pengkodean video",if(canHevc) listOf("H.264","HEVC") else listOf("H.264"),
+                                    if(canHevc && o.hevc) 1 else 0,if(canHevc) "" else "HEVC tidak tersedia untuk format ini.") {
+                                    save(o.copy(hevc=it==1,hdrPlus=it==1 && o.hdrPlus))
+                                }
+                                Setting("HDR10+",if(canHdr) "Video HEVC 10-bit dari kamera. Pratinjau SDR tanpa gaya Leica, LOG, atau LUT."
+                                    else "Perlu profil HEVC HDR10+ dan pratinjau SDR yang bisa dipakai bersamaan.",
+                                    checked=canHdr && o.hdrPlus,enabled=canHdr) {
+                                    save(o.copy(hdrPlus=!o.hdrPlus,hevc=true))
+                                }
+                            }
+                        }
+                        3 -> Group {
+                            Setting("Mode kamera","Buka kembali mode terakhir. Gaya warna dan format selalu disimpan.",
+                                checked=o.rememberMode) {save(o.copy(rememberMode=!o.rememberMode,lastMode=kit.mode))}
                         }
                     }
                 }

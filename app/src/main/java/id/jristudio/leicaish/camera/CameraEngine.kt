@@ -98,6 +98,16 @@ class CameraEngine(
     private var ratePath=FastRoute.AE
     private val cadence=SensorCadence()
     private val rateMonitor=RateMonitor()
+    private var failedFrames=0
+    private val boost=DimBoost()
+    private var liveMode:LiveOptions?=null
+    fun live(options:LiveOptions?) {
+        h.post {
+            if(liveMode==options) return@post
+            liveMode=options
+            if(!inVideo && session!=null && waiting==null) repeatPreview()
+        }
+    }
     private var ratePublishedAt=0L
     private val dragInbox=ZoomMailbox()
     private var actualRate=0f
@@ -111,8 +121,15 @@ class CameraEngine(
         if (supported.none { it==VideoSpec() }) return list
         return list.filter { it.fps<=30 || it in supported }
     }
+    private fun lensFeatures(p:Path, original:Features=p.formats.features):Features {
+        val all=catalog ?: return original
+        if(zoom>=1f || p!=all.wide || all.routes.getOrNull(routeIndex)?.type!=RouteType.RATIO) return original
+        val member=all.ultraMember?.takeIf {it.id==p.id}?.formats?.features ?: return original
+        return original.copy(stabilizers=original.stabilizers.filter {it in member.stabilizers},
+            previewEis=original.previewEis && member.previewEis)
+    }
     private fun caps(p: Path): Features {
-        val full=checkNotNull(catalog).optics(p,rejected[p.name].orEmpty())
+        val full=lensFeatures(p,checkNotNull(catalog).optics(p,rejected[p.name].orEmpty()))
         val list=if (inVideo && zoom<1f) full.copy(videos=logicalFormats(p,true,full.videos)) else full
         return if (ratePath!=FastRoute.AE && inVideo && chosen!=null)
             list.copy(hdrPlus=list.hdrPlus.filterNot { it==chosen },
@@ -149,7 +166,7 @@ class CameraEngine(
                 val sum=bins.sum()
                 if (sum>0) {
                     val level=bins.indices.sumOf { (it+.5)*bins[it] }/(bins.size*sum)
-                    val target=.40*Math.pow(2.0,ev.toDouble()*.45)
+                    val target=.40*Math.pow(2.0,(ev+boost.ev).toDouble()*.45)
                     val gain=(target/level.coerceAtLeast(.04)).coerceIn(.80,1.25)
                     if (abs(gain-1)>.065) {
                         manualProduct=(lastIso.toDouble()*lastExposure*gain).coerceAtLeast(1.0)
@@ -354,6 +371,8 @@ class CameraEngine(
         cadence.reset()
         zoomCadence.reset()
         rateMonitor.reset()
+        boost.reset()
+        failedFrames=0
         dragInbox.take()
         actualRate=0f
         manualProduct=0.0
@@ -427,7 +446,7 @@ class CameraEngine(
         }
         when {
             !skipRoute && autoStabilize && inVideo && stabilization!=Stabilizer.OFF &&
-                p.formats.features.stabilizers.size>2 -> {
+                lensFeatures(p).stabilizers.size>2 -> {
                 autoStabilize=false
                 stabilization=if (stabilization==Stabilizer.EIS) Stabilizer.OIS else Stabilizer.EIS
                 note("Mencoba stabilisasi $stabilization")
@@ -708,7 +727,7 @@ class CameraEngine(
                 append(" ${jpg?.width} × ${jpg?.height}\n")
             }
             append("${deviceName(android.os.Build.BRAND, android.os.Build.MODEL)} · ${available.colors}\n")
-            append("AE $fps · HDR $hdr · sensor manual ${available.manual}\n")
+            append("AE $fps · adaptasi +${boost.ev.fmt()} EV · HDR $hdr · sensor manual ${available.manual}\n")
             append("Permintaan $stabilization · hasil $reportedStabilizer · pilihan ${available.stabilizers}\n")
             append("Tele ekuivalen ${available.tele.joinToString().ifEmpty { "—" }} · zoom rekam ")
             available.recordBounds?.let { append("${it.low.fmt()}–${it.high.fmt()}×\n") }
@@ -793,7 +812,8 @@ class CameraEngine(
             if (!active || chosen != spec || !inVideo) return@post
             note("MediaRecorder menolak ${spec.title}")
             rejected.getOrPut(p.name) { mutableSetOf() }.add(spec)
-            if (zoom>=1f) wish = Formats.fallback(caps(p).videos) ?: VideoSpec()
+            if (spec.fps==60) message("Encoder menolak 60 fps. Coba lagi atau pilih laju lain di FORMAT.")
+            else if (zoom>=1f) wish = Formats.fallback(caps(p).videos) ?: VideoSpec()
             open(p)
         }
     }
@@ -962,7 +982,7 @@ class CameraEngine(
             if(!options.hevc && useHevc) message("Format ini memerlukan HEVC")
             if(options.hevc && !useHevc) message("Format ini memakai H.264")
             var rejectedSpec: VideoSpec?=null
-            gpu.record(angle,audio,false,started,{ file ->
+            gpu.record(angle,audio,started,{ file ->
                 // End the guard only after MediaRecorder.stop() has flushed the file.
                 h.post {
                     clip=false
@@ -1124,7 +1144,13 @@ class CameraEngine(
                 if (finished) {
                     followGeneration=-1
                     zoomFrame=null
-                    if (crossing && !inVideo) { updateFps(); zoomBuilder=null }
+                    if (crossing) {
+                        val modes=caps(from).stabilizers
+                        if (!inVideo) updateFps()
+                        else if (autoStabilize) stabilization=preferredStabilizer(modes,chosen)
+                        else if (stabilization !in modes) stabilization=Stabilizer.OFF
+                        zoomBuilder=null
+                    }
                 }
                 if (finished && from==all.wide && from.range!=null && (crossing || goal<1f || clip)) {
                     ratioSince=SystemClock.uptimeMillis()
@@ -1204,7 +1230,7 @@ class CameraEngine(
         }
         val b = checkNotNull(device).createCaptureRequest(template)
         b.setTag(requestSerial)
-        val features = p.formats.features
+        val features = lensFeatures(p)
         if (!inVideo && hdr && features.hdr) {
             b.set(Q.CONTROL_MODE,Q.CONTROL_MODE_USE_SCENE_MODE)
             b.set(Q.CONTROL_SCENE_MODE,Q.CONTROL_SCENE_MODE_HDR)
@@ -1226,10 +1252,12 @@ class CameraEngine(
             if (Q.NOISE_REDUCTION_MODE in p.keys && noise in nr) b.set(Q.NOISE_REDUCTION_MODE,noise)
             if (Q.EDGE_MODE in p.keys && edge in edges) b.set(Q.EDGE_MODE,edge)
         }
-        if (inVideo) {
+        val live=liveMode.takeIf { !inVideo && optionalControls && !night && !native }
+        if (inVideo || live!=null) {
+            val selected=if(inVideo) stabilization else checkNotNull(live).hardware(features.stabilizers)
             if (Stabilizer.EIS in features.stabilizers) {
                 val eis = when {
-                    stabilization!=Stabilizer.EIS -> Q.CONTROL_VIDEO_STABILIZATION_MODE_OFF
+                    selected!=Stabilizer.EIS -> Q.CONTROL_VIDEO_STABILIZATION_MODE_OFF
                     android.os.Build.VERSION.SDK_INT>=33 && features.previewEis ->
                         Q.CONTROL_VIDEO_STABILIZATION_MODE_PREVIEW_STABILIZATION
                     else -> Q.CONTROL_VIDEO_STABILIZATION_MODE_ON
@@ -1237,13 +1265,13 @@ class CameraEngine(
                 b.set(Q.CONTROL_VIDEO_STABILIZATION_MODE,eis)
             }
             // Leave optical control to the HAL during EIS. Do not force two control loops.
-            if (Stabilizer.OIS in features.stabilizers && stabilization!=Stabilizer.EIS)
-                b.set(Q.LENS_OPTICAL_STABILIZATION_MODE,if (stabilization == Stabilizer.OIS)
+            if (Stabilizer.OIS in features.stabilizers && selected!=Stabilizer.EIS)
+                b.set(Q.LENS_OPTICAL_STABILIZATION_MODE,if (selected == Stabilizer.OIS)
                     Q.LENS_OPTICAL_STABILIZATION_MODE_ON else Q.LENS_OPTICAL_STABILIZATION_MODE_OFF)
         } else if (night && Stabilizer.OIS in features.stabilizers && optionalControls)
             b.set(Q.LENS_OPTICAL_STABILIZATION_MODE,Q.LENS_OPTICAL_STABILIZATION_MODE_ON)
         // Hindari crop EIS berubah antara pratinjau dan foto.
-        if (!inVideo && c[C.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES]?.contains(
+        if (!inVideo && live==null && Q.CONTROL_VIDEO_STABILIZATION_MODE in p.keys && c[C.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES]?.contains(
                 Q.CONTROL_VIDEO_STABILIZATION_MODE_OFF) == true) {
             b.set(Q.CONTROL_VIDEO_STABILIZATION_MODE,Q.CONTROL_VIDEO_STABILIZATION_MODE_OFF)
         }
@@ -1289,7 +1317,9 @@ class CameraEngine(
             if ((c[C.CONTROL_MAX_REGIONS_AE] ?: 0) > 0) b.set(Q.CONTROL_AE_REGIONS,region)
         }
         val r = evRange(p)
-        b.set(Q.CONTROL_AE_EXPOSURE_COMPENSATION,quantizeEV(ev,evStep(p),r.lower,r.upper))
+        val lift=if(ev==0f && (chosen?.fps==60 || zoom<1f)) boost.ev else 0f
+        if(Q.CONTROL_AE_EXPOSURE_COMPENSATION in p.keys)
+            b.set(Q.CONTROL_AE_EXPOSURE_COMPENSATION,quantizeEV(ev+lift,evStep(p),r.lower,r.upper))
         if (c[C.CONTROL_AE_LOCK_AVAILABLE] == true) b.set(Q.CONTROL_AE_LOCK,aeLocked)
         if (c[C.CONTROL_AWB_AVAILABLE_MODES]?.contains(Q.CONTROL_AWB_MODE_AUTO)==true)
             b.set(Q.CONTROL_AWB_MODE,Q.CONTROL_AWB_MODE_AUTO)
@@ -1398,11 +1428,14 @@ class CameraEngine(
     }
     private val previewCallback = object: CameraCaptureSession.CaptureCallback() {
         override fun onCaptureFailed(s: CameraCaptureSession, request: Q, failure: CaptureFailure) {
-            if (s===session && active && failure.reason==CaptureFailure.REASON_ERROR && (clip || !info.ready))
+            if (s!==session || !active || failure.reason!=CaptureFailure.REASON_ERROR ||
+                ratePath!=FastRoute.BURST && request.tag!=requestSerial) return
+            if ((clip || !info.ready) && (chosen?.fps!=60 || ++failedFrames>=8))
                 fallback(epoch,"CaptureFailure")
         }
         override fun onCaptureCompleted(s: CameraCaptureSession, request: Q, result: TotalCaptureResult) {
             if (s !== session || (ratePath!=FastRoute.BURST && request.tag != requestSerial) || !active) return
+            failedFrames=0
             lastExposure=result[T.SENSOR_EXPOSURE_TIME] ?: 0L
             lastIso=result[T.SENSOR_SENSITIVITY] ?: 0
             if (inVideo && !verifyRate(current ?: return,result,SystemClock.uptimeMillis())) return
@@ -1410,6 +1443,12 @@ class CameraEngine(
             if (inVideo && ratePath!=FastRoute.BURST) trackStabilizer(result)
             if (s !== session) return
             val now = SystemClock.uptimeMillis()
+            if (!aeLocked && waiting==null && optionalControls && boost.update(now,
+                ev==0f && !night && flash!=Flash.ON && (chosen?.fps==60 || zoom<1f && current?.front==false),
+                lastIso,lastExposure)) {
+                repeatPreview()
+                if(info.ready) publishLens(true)
+            }
             if (info.ready && waiting==null && optionalControls) adapt(result,now)
             val af = result[T.CONTROL_AF_STATE]
             latestAE = result[T.CONTROL_AE_STATE]

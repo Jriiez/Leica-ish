@@ -173,12 +173,12 @@ internal class LensCatalog(private val service: CameraManager, val numeric: Bool
     val ultraStop: Float = wide?.range?.lower?.takeIf { it<1f }
         ?: routes.firstOrNull()?.path?.equiv?.takeIf { it>0f && baseMm!=null }?.let {
             ((it/checkNotNull(baseMm)*10).roundToInt()/10f).coerceIn(.1f,.9f)
-        } ?: .6f
+        } ?: if(routes.isEmpty()) 1f else .6f
     val ultraMember=routes.firstOrNull { it.type==RouteType.PHYSICAL }?.path
     val maxZoom = maxOf(wide?.max ?: 1f, standalone.maxOfOrNull { it.first*it.second.max } ?: 1f)
     fun optics(p: Path, disabled: Set<VideoSpec>): Features {
         val mm = (if (p.front) p.equiv else baseMm)?.takeIf { it in 10f..65f } ?: 26f
-        val low = if (p.front) p.range?.lower?.takeIf { it<1 } ?: .6f else ultraStop
+        val low = if (p.front) p.range?.lower?.takeIf { it<1 } ?: 1f else ultraStop
         val ultraMm = if (p.front) mm*low else routes.firstOrNull {
             it.type!=RouteType.RATIO && it.path.equiv in 6f..(mm*.93f)
         }?.path?.equiv ?: mm*low

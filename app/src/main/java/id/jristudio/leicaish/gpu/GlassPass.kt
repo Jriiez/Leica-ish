@@ -76,6 +76,7 @@ internal class GlassPass(app: Context) : Closeable {
             val g = scene.glass
             i("finish",g.finish.ordinal)
             i("edge",g.edge.ordinal)
+            f("glassTint",g.tint.coerceIn(0f,1f))
             f("blur",g.blur)
             f("bend",g.bend)
             f("rim",g.rim)

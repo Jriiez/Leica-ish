@@ -3,7 +3,7 @@ package id.jristudio.leicaish.model
 import kotlin.math.*
 
 enum class Quality(val label: String, val short: String, val lines: Int, val mbps: Int) {
-    HD("720p","720",720,7), FHD("HD","1080",1080,15),
+    HD("720p","720",720,7), FHD("1080p","1080",1080,15),
     QHD("2K","2K",1440,25), UHD("4K","4K",2160,48)
 }
 enum class Gate(val label: String) { WIDE("16:9"), FULL("4:3 FULL") }

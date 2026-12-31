@@ -5,6 +5,7 @@ layout(location=0) out vec4 color;
 uniform sampler2D frame, prior, frosted;
 uniform vec2 sizePx, tilt, cameraPx, sheetOrigin;
 uniform vec4 topBox, zoomBox, arcBox; // pusat dan ukuran dalam piksel layar, kiri atas
+uniform float glassTint;
 uniform float drift, density, blur, bend, rim, fade, scale, panelDp;
 uniform int finish, edge, zebra, peaking, sheet;
 
@@ -23,18 +24,26 @@ vec3 scene(vec2 p) {
 // Compose reports screen coordinates from the top left. Convert once to the
 // camera FBO's bottom-left convention. Never reflect the lower edge into a
 // second upside-down copy when the sheet extends below the viewfinder.
-vec2 cameraAt(vec2 px) {
-    vec2 local = px + (sheet != 0 ? sheetOrigin : vec2(0.));
-    vec2 st = clamp(local / cameraPx, vec2(0.), vec2(1.));
-    return vec2(st.x, 1.0 - st.y);
+// Preserve coverage separately. Outside the camera the backdrop is the
+// dark UI, never a stretched row of pixels from the edge of the sensor.
+vec3 cameraAt(vec2 px) {
+    vec2 local=px+(sheet!=0 ? sheetOrigin : vec2(0.));
+    vec2 edgePx=min(local,cameraPx-local);
+    float coverage=smoothstep(0.,max(1.,3.*density),min(edgePx.x,edgePx.y));
+    vec2 st=local/max(cameraPx,vec2(1.));
+    vec2 guard=.5/vec2(min(textureSize(frame,0),textureSize(frosted,0)));
+    return vec3(clamp(vec2(st.x,1.-st.y),guard,1.-guard),coverage);
 }
-vec3 diffuse(vec2 s) {
-    if (blur <= .001) return scene(s);
+vec3 focusAt(vec3 point) {return scene(point.xy)*point.z;}
+vec3 diffuse(vec3 point) {
+    vec2 s=point.xy;
+    if(point.z<=0.) return vec3(0.);
+    if (blur <= .001) return scene(s)*point.z;
     vec3 c = texture(frosted,s).rgb;
     float weight = smoothstep(0.,.24,blur);
     if (weight < 1.) c = mix(scene(s),c,weight);
     if (fade < 1.) c = mix(scene(s),c,smoothstep(.0,1.,fade));
-    return c;
+    return c*point.z;
 }
 
 vec3 surface(vec3 base, vec2 px, vec4 box, float radius) {
@@ -50,11 +59,12 @@ vec3 surface(vec3 base, vec2 px, vec4 box, float radius) {
     float inward = -d;
     float border = 1.-smoothstep(.4,1.+density*.54,inward);
     if (finish == 0) return mix(vec3(10.,10.,12.)/255.,vec3(.35),border*.76);
-    vec2 pos = cameraAt(px);
+    vec3 pos = cameraAt(px);
     vec3 haze = diffuse(pos);
     bool panel = sheet != 0;
     if (finish == 1) {
         vec3 plain = haze*(panel ? .32 : .55) + vec3(.036,.040,.053);
+        plain=mix(plain*1.15,plain*.60+vec3(.02,.027,.046),glassTint);
         return mix(plain,vec3(.85),border*.30);
     }
 
@@ -66,13 +76,13 @@ vec3 surface(vec3 base, vec2 px, vec4 box, float radius) {
         float curved = band*(.34+.66*sqrt(max(0.,1.-t*t)));
         float displacement = bend*curved*min(radius*.56,14.*density);
         vec2 refracted = px-n*displacement;
-        vec2 lensUV = cameraAt(refracted);
-        vec3 focused = scene(lensUV);
+        vec3 lensUV = cameraAt(refracted);
+        vec3 focused = focusAt(lensUV);
         // Pergeseran total merah–biru 1 hingga 2 piksel hanya di tepi.
         if (bend > .05) {
             float split = min(density*.64,1.85)*bend*band;
-            focused.r = scene(cameraAt(refracted+n*split)).r;
-            focused.b = scene(cameraAt(refracted-n*split)).b;
+            focused.r = focusAt(cameraAt(refracted+n*split)).r;
+            focused.b = focusAt(cameraAt(refracted-n*split)).b;
         }
         vec3 lens = mix(diffuse(lensUV),focused,.55);
         haze = mix(haze,lens,band*bend);
@@ -92,7 +102,7 @@ vec3 surface(vec3 base, vec2 px, vec4 box, float radius) {
     float bright=smoothstep(.12,.9,lum(haze));
     float transmission = panel ? mix(.53,.31,bright) : mix(.73,.42,bright);
     vec3 tint=mix(vec3(.065,.069,.083),vec3(.025,.032,.046),bright);
-    vec3 c=haze*transmission+tint;
+    vec3 c=haze*transmission*mix(1.22,.68,glassTint)+tint+vec3(.01,.016,.034)*glassTint;
     float topLight=smoothstep(.08,.96,-n.y);
     float crown=pow(max(0.,dot(n,light)),8.);
     float ribbon=exp(-pow(abs(inward/density-1.65)/1.35,2.));

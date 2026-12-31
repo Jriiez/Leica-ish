@@ -7,7 +7,7 @@ import kotlin.math.roundToInt
 enum class Mode(val label: String, val video: Boolean = false) {
     SLOW("SLO-MO",true), CINE("SINEMATIK",true), VIDEO("VIDEO",true), PHOTO("FOTO"), PORTRAIT("POTRET"), XPAN("XPAN"), NIGHT("MALAM")
 }
-enum class Finish(val label: String) { MATTE("Solid Matte"), CLASSIC("Classic Glass"), LIQUID("Liquid Glass") }
+enum class Finish(val label: String) { MATTE("Mati"), CLASSIC("Buram"), LIQUID("Liquid Glass") }
 enum class Edge(val label: String) { NEUTRAL("Netral"), TITANIUM("Titanium"), RED("Merah") }
 enum class Look(val label: String, val short: String) {
     AUTHENTIC("Leica Authentic", "A"), VIVID("Leica Vibrant", "V"), MONO("Leica B&W High Contrast", "BW"),
@@ -54,7 +54,7 @@ data class Glass(
     val edge: Edge = Edge.TITANIUM,
     val tilt: Boolean = true,
     val guard: Boolean = true,
-    val threshold: Int = 20
+    val threshold: Int = 20, val tint:Float=.35f, val ui:CameraUi=CameraUi.IOS27
 )
 data class Preferences(
     val grade: Grade = Grade(),
@@ -64,7 +64,7 @@ data class Preferences(
     val level: Boolean = false,
     val zebras: Boolean = false,
     val peaking: Boolean = false,
-    val watermark: Boolean = false,
+    val watermark: Boolean = false, val mark:MarkStyle=MarkStyle(), val live:LiveOptions=LiveOptions(),
     val prefer60: Boolean = false,
     val corners: Boolean = false, val histogram: Boolean = false, val assist: Boolean = false,
     val video: VideoSpec = VideoSpec(), val flat: Boolean = false, val order: String = "",

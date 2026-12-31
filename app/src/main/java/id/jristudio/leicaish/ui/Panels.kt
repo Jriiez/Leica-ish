@@ -1,7 +1,7 @@
 package id.jristudio.leicaish.ui
 
 import androidx.compose.animation.*
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -46,7 +46,7 @@ internal fun Panels(kit: Kit, target: Panel?, fromGrid: Boolean, audio: ()->Unit
             val margin=9.dp
             val height=maxHeight
             val rowH=(maxWidth*.202f).coerceIn(71.dp,83.dp)
-            val corner=if(panel==Panel.QUICK || panel==Panel.FORMAT) 39f else 28f
+            val corner=if(kit.prefs.glass.ui==CameraUi.IOS26) 27f else if(panel==Panel.QUICK || panel==Panel.FORMAT) 43f else 34f
             val shape=RoundedCornerShape(corner.dp)
             Box(Modifier.matchParentSize().pointerInput(Unit) {
                 detectTapGestures { dismiss.value() }
@@ -71,8 +71,8 @@ internal fun Panels(kit: Kit, target: Panel?, fromGrid: Boolean, audio: ()->Unit
             var drag by remember(panel) { mutableFloatStateOf(0f) }
             Box(Modifier.align(Alignment.BottomCenter).padding(start=margin,end=margin,bottom=4.dp)
                 .widthIn(max=470.dp).fillMaxWidth().heightIn(max=height*.78f)
-                .animateEnterExit(enter=slideInVertically(tween(235)) { it/3 },
-                    exit=slideOutVertically(tween(170)) { it/3 })
+                .animateEnterExit(enter=slideInVertically(spring(Spring.DampingRatioLowBouncy,Spring.StiffnessMediumLow)) { it/2 },
+                    exit=slideOutVertically(spring(.83f,520f)) { it/3 })
                 .offset { IntOffset(0,drag.toInt()) }
                 .clip(shape).background(Color(0xff0a0a0c))
                 .border(1.dp,Color.White.copy(.14f),shape)
@@ -109,9 +109,15 @@ internal fun Panels(kit: Kit, target: Panel?, fromGrid: Boolean, audio: ()->Unit
                                     Text("Selesai",Modifier.align(Alignment.CenterEnd).clickable(onClick=close)
                                         .padding(vertical=10.dp),color=Gold,fontSize=12.sp)
                             }
-                            Column(Modifier.fillMaxWidth().weight(1f,fill=false).verticalScroll(rememberScrollState())
+                            val sheetScroll=rememberScrollState()
+                            if(panel==Panel.WATERMARK && kit.prefs.watermark) {
+                                LaunchedEffect(kit.prefs.mark.template) {sheetScroll.animateScrollTo(0)}
+                            }
+                            Column(Modifier.fillMaxWidth().weight(1f,fill=false).verticalScroll(sheetScroll)
                                 .padding(bottom=20.dp)) {
-                                if(panel==Panel.FORMAT) FormatPanel(kit)
+                                if(panel==Panel.LIVE) LivePanel(kit)
+                                else if(panel==Panel.WATERMARK) WatermarkPanel(kit)
+                                else if(panel==Panel.FORMAT) FormatPanel(kit)
                                 else TunerBody(kit,panel,audio,open,close)
                             }
                         }
@@ -141,7 +147,7 @@ private fun QuickGrid(kit: Kit, edit: Boolean, rowH: Dp, open: (Panel)->Unit, cl
         }
         when(q) {
             Quick.FLASH -> kit.cycleFlash()
-            Quick.MOTION -> kit.motion=!kit.motion
+            Quick.MOTION -> open(Panel.LIVE)
             Quick.RATIO -> open(if(video) Panel.FORMAT else Panel.RATIO)
             Quick.HDR -> kit.toggleHdr()
             Quick.EV -> open(Panel.EV)
@@ -150,7 +156,7 @@ private fun QuickGrid(kit: Kit, edit: Boolean, rowH: Dp, open: (Panel)->Unit, cl
             Quick.FILTER -> open(Panel.TONE)
             Quick.GLASS -> open(Panel.GLASS)
             Quick.TOOLS -> open(Panel.TOOLS)
-            Quick.MARK -> kit.update(pref.copy(watermark=!pref.watermark))
+            Quick.MARK -> open(Panel.WATERMARK)
             Quick.SETTINGS -> open(Panel.CAMERA)
             Quick.FULL -> open(Panel.RES)
             Quick.XML -> kit.message("Impor konfigurasi GCam XML belum tersedia.")
@@ -271,11 +277,11 @@ private fun CompactGrid(kit:Kit,open:(Panel)->Unit,close:()->Unit) {
                 Tile("KILAT",Symbol.FLASH,kit.flash!=Flash.OFF,info.flash,kit.flash==Flash.OFF,kit::cycleFlash)
                 if(video) {
                     Tile("EKSPOSUR",Symbol.PLUS,info.ev!=0f) {open(Panel.EV)}
-                    Tile("AKSI",Symbol.ACTION,info.stabilizer!=Stabilizer.OFF,info.capabilities.stabilizers.size>1,
+                    if(info.capabilities.stabilizers.size>1) Tile("AKSI",Symbol.ACTION,info.stabilizer!=Stabilizer.OFF,info.capabilities.stabilizers.size>1,
                         info.stabilizer==Stabilizer.OFF,kit::cycleStabilization)
                 } else {
                     Tile("LIVE",Symbol.MOTION,kit.motion,kit.mode!=Mode.NIGHT && kit.encode && !info.fullRes,!kit.motion) {
-                        kit.motion=!kit.motion
+                        open(Panel.LIVE)
                     }
                     Tile("ASPEK",null,enabled=!info.fullRes && kit.mode!=Mode.XPAN) {open(Panel.RATIO)}
                 }

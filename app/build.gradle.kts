@@ -4,7 +4,6 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// New package identity starting in v0.7.0 (separate installation).
 val privateStore = providers.environmentVariable("LEICA_ISH_DEBUG_STORE").orNull
 android {
     namespace = "id.jristudio.leicaish"
@@ -14,8 +13,8 @@ android {
         applicationId = "id.jristudio.leicaish"
         minSdk = 30
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.7.0"
+        versionCode = 8
+        versionName = "0.8.0"
     }
     signingConfigs.getByName("debug") {
         if (!privateStore.isNullOrBlank()) storeFile = file(privateStore)

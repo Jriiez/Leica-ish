@@ -47,7 +47,7 @@ class LayoutTest {
         fun hit(id:String) { icon(id).performClick();compose.waitForIdle() }
         try {
             label("FOTO").assertIsDisplayed()
-            save("v7-photo")
+            save("v8-photo")
             press("LEICA AUTH")
             label("LEICA VIBR").assertIsDisplayed()
             press("LEICA VIBR")
@@ -56,46 +56,64 @@ class LayoutTest {
             Assert.assertEquals(Look.AUTHENTIC,kit.prefs.grade.look)
             icon("Zoom").performTouchInput { longClick(center,durationMillis=680L) }
             compose.waitForIdle()
-            save("v7-arc")
+            save("v8-arc")
             icon("Zoom").assert(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(
                 androidx.compose.ui.semantics.SemanticsProperties.ProgressBarRangeInfo))
             icon("Zoom").performTouchInput { swipeLeft() }
             hit("Kontrol cepat")
             label("EKSPOSUR").assertIsDisplayed()
-            save("v7-grid")
+            save("v8-grid")
             press("SETELAN")
-            label("Setelan kamera").assertIsDisplayed()
-            save("v7-settings")
-            label("Video").performTouchInput { click() }
-            compose.mainClock.advanceTimeBy(650)
+            label("Pengaturan").assertIsDisplayed()
+            save("v8-settings")
+            press("Kisi (Grid)")
+            Assert.assertTrue(kit.prefs.grid)
+            label("Waterpas (Level)").performTouchInput {
+                swipe(center.copy(x=width-145f),center.copy(x=width-63f),durationMillis=340)
+            }
             compose.waitForIdle()
-            save("v7-tab")
-            label("HDR10+").assertExists()
-            press("Foto")
-            compose.waitForIdle()
-            press("Watermark")
-            Assert.assertTrue(kit.prefs.watermark)
-            press("Fokus pelacakan gerakan")
-            Assert.assertTrue(kit.prefs.options.trackingPhoto)
+            Assert.assertTrue(kit.prefs.level)
+            press("Rekam Video")
+            label("• 1080p").assertIsDisplayed().assertIsSelected()
+            save("v8-video-settings")
+            press("Laju bingkai otomatis")
+            Assert.assertFalse(kit.prefs.options.autoRate)
+            hit("Pengaturan utama")
+            press("Format")
+            label("HDR10+").assertIsNotEnabled()
             press("Format gambar")
             press("HEIF")
             Assert.assertTrue(kit.prefs.options.heif)
-            press("Video")
-            save("v7-video-settings")
-            label("HDR10+").assertIsNotEnabled()
-            press("Laju bingkai otomatis")
-            Assert.assertFalse(kit.prefs.options.autoRate)
             press("Pengkodean video")
             press("HEVC")
             Assert.assertTrue(kit.prefs.options.hevc)
-            press("Umum")
-            save("v7-general")
-            press("Perekaman AOD")
-            Assert.assertTrue(kit.prefs.options.dim)
-            press("Garis bantu")
-            press("Tanda tengah")
-            Assert.assertTrue(kit.prefs.options.center)
+            hit("Pengaturan utama")
+            press("Pertahankan Pengaturan")
+            press("Mode kamera")
+            Assert.assertTrue(kit.prefs.options.rememberMode)
+            hit("Pengaturan utama")
+            label("Watermark").performScrollTo().performClick()
+            compose.waitForIdle()
+            save("v8-marks")
+            compose.onAllNodesWithText("Liquid Glass")[1].performScrollTo().performClick()
+            compose.waitForIdle()
+            Assert.assertEquals(Template.GLASS,kit.prefs.mark.template)
+            Assert.assertTrue(kit.prefs.watermark)
+            icon("Kebulatan").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) {it(.4f)}
+            compose.waitForIdle()
+            Assert.assertEquals(.4f,kit.prefs.mark.round,.01f)
+            save("v8-watermark")
             hit("Kembali")
+            hit("Kembali ke kamera")
+            press("LIVE")
+            hit("Aktifkan Live")
+            icon("Durasi Klip").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) {it(21f)}
+            compose.waitForIdle()
+            Assert.assertTrue(kit.motion)
+            Assert.assertEquals(21,kit.prefs.live.tenths)
+            label("Super").assertDoesNotExist()
+            save("v8-live")
+            hit("Matikan Live")
             hit("Kembali")
             press("FILTER")
             press("Leica Vibrant")
@@ -108,7 +126,7 @@ class LayoutTest {
             }
             compose.waitForIdle()
             Assert.assertEquals(Style.RICH,kit.prefs.grade.style)
-            save("v7-style")
+            save("v8-style")
             icon("TONA").performTouchInput { click(center.copy(x=width*.82f)) }
             compose.mainClock.advanceTimeBy(550)
             compose.waitForIdle()
@@ -126,10 +144,11 @@ class LayoutTest {
             Assert.assertTrue(kit.prefs.order.contains("GLASS,FILTER,STYLE"))
             press("Reset")
             press("GLASS")
-            label("Surface Tuner").assertIsDisplayed()
-            save("v7-glass")
-            press("Biasa")
-            press("Classic Glass")
+            label("LIQUID GLASS").assertIsDisplayed()
+            save("v8-glass")
+            press("iOS 26")
+            Assert.assertEquals(CameraUi.IOS26,kit.prefs.glass.ui)
+            press("Buram")
             Assert.assertEquals(Finish.CLASSIC,kit.prefs.glass.finish)
             press("Liquid Glass")
             Assert.assertEquals(Finish.LIQUID,kit.prefs.glass.finish)
@@ -141,13 +160,13 @@ class LayoutTest {
             label("FOTO").performTouchInput { swipeRight() }
             compose.waitForIdle()
             Assert.assertEquals(Mode.VIDEO,kit.mode)
-            save("v7-video")
+            save("v8-video")
             hit("Kontrol cepat")
             label("AKSI").assertIsDisplayed()
-            save("v7-quick-video")
+            save("v8-quick-video")
             press("FORMAT")
             label("LAJU BINGKAI").assertIsDisplayed()
-            save("v7-format")
+            save("v8-format")
             press("4K")
             Assert.assertEquals(Quality.UHD,kit.prefs.video.quality)
             press("Lanjutan")
@@ -165,18 +184,34 @@ class LayoutTest {
                 press(mode.label)
                 Assert.assertEquals(mode,kit.mode)
             }
-            save("v7-night")
+            save("v8-night")
         } finally { kit.shutdown();kit.camera.destroy() }
     }
     @Test fun persistentOptions() {
         val app=ApplicationProvider.getApplicationContext<android.app.Application>()
         val store=SettingsStore(app)
-        val prefs=Preferences(grade=Grade(style=Style.RICH,tone=-.58f,warmth=.13f,look=Look.MONO,strength=.62f),
+        val prefs=Preferences(mark=MarkStyle(Template.GLASS,.81f,.73f,.42f),live=LiveOptions(19,LiveStab.SUPER),
+            glass=Glass(tint=.2f,ui=CameraUi.IOS26),grade=Grade(style=Style.RICH,tone=-.58f,warmth=.13f,look=Look.MONO,strength=.62f),
             options=StudioOptions(heif=true,hevc=true,trackingPhoto=true,trackingVideo=true,shutter=Shutter.TWO,
                 tags=false,center=true,band=Band.HZ50,dim=true,mirror=false,mm=35,autoRate=false,volume=Volume.ZOOM,
                 rememberMode=true,lastMode=Mode.VIDEO))
         store.save(prefs)
         Assert.assertEquals(prefs,SettingsStore(app).load())
+    }
+    @Test fun rendersAllTemplatesAndAngles() {
+        val signatures=mutableSetOf<Int>()
+        for(template in Template.entries) for(angle in listOf(0,90,180,270)) {
+            val bmp=Bitmap.createBitmap(432,300,Bitmap.Config.ARGB_8888)
+            bmp.eraseColor(android.graphics.Color.DKGRAY)
+            id.jristudio.leicaish.storage.Watermarks.draw(bmp,
+                id.jristudio.leicaish.storage.Shot(Scene(),angle,true,time=0L,style=MarkStyle(template)))
+            val pixels=IntArray(432*300)
+            bmp.getPixels(pixels,0,432,0,0,432,300)
+            Assert.assertTrue(pixels.any{it!=android.graphics.Color.DKGRAY})
+            if(angle==0) signatures.add(pixels.contentHashCode())
+            bmp.recycle()
+        }
+        Assert.assertEquals(14,signatures.size)
     }
     @Test fun gallery() {
         val app=ApplicationProvider.getApplicationContext<android.app.Application>()
@@ -217,18 +252,18 @@ class LayoutTest {
         try {
             label("FOTO").assertIsDisplayed()
             Assert.assertTrue(kit.gpu.scene.aspect>1f)
-            save("v7-landscape")
+            save("v8-landscape")
             icon("Zoom 0,5×").assertIsDisplayed()
             icon("Zoom 2,5×").assertIsDisplayed()
             press("VIDEO")
             Assert.assertTrue(kit.gpu.scene.aspect>1f)
             hit("Resolusi video")
             label("FORMAT").assertIsDisplayed()
-            save("v7-land-format")
+            save("v8-land-format")
             hit("Tutup")
             icon("Zoom").performTouchInput { longClick(center,durationMillis=670) }
             compose.waitForIdle()
-            save("v7-land-dial")
+            save("v8-land-dial")
         } finally { kit.camera.destroy() }
     }
     @Test fun identity() {
@@ -240,10 +275,10 @@ class LayoutTest {
         icon.draw(android.graphics.Canvas(bmp))
         Assert.assertEquals(0,android.graphics.Color.alpha(bmp.getPixel(0,0)))
         Assert.assertEquals(255,android.graphics.Color.alpha(bmp.getPixel(128,128)))
-        File("v7-icon.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG,100,it) }
+        File("v8-icon.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG,100,it) }
         compose.setContent { MaterialTheme(colorScheme=darkColorScheme(primary=Gold)) { PermissionView({}, {}) } }
         compose.onNodeWithText("Leica-ish").assertIsDisplayed()
         compose.onNodeWithText("Izinkan kamera").assertIsDisplayed()
-        save("v7-permission")
+        save("v8-permission")
     }
 }

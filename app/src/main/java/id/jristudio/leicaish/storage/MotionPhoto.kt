@@ -5,7 +5,7 @@ import java.io.InputStream
 import java.io.OutputStream
 
 object MotionPhoto {
-    fun write(jpeg: InputStream, movie: InputStream, length: Long, output: OutputStream) {
+    fun write(jpeg: InputStream, movie: InputStream, length: Long, output: OutputStream, shutterUs: Long = -1) {
         require(length > 0 && jpeg.read() == 0xff && jpeg.read() == 0xd8)
         val xml = """
             <x:xmpmeta xmlns:x="adobe:ns:meta/">
@@ -15,7 +15,7 @@ object MotionPhoto {
                   xmlns:Container="http://ns.google.com/photos/1.0/container/"
                   xmlns:Item="http://ns.google.com/photos/1.0/container/item/"
                   Camera:MotionPhoto="1" Camera:MotionPhotoVersion="1"
-                  Camera:MotionPhotoPresentationTimestampUs="-1">
+                  Camera:MotionPhotoPresentationTimestampUs="$shutterUs">
                   <Container:Directory><rdf:Seq>
                     <rdf:li rdf:parseType="Resource"><Container:Item Item:Mime="image/jpeg" Item:Semantic="Primary"/></rdf:li>
                     <rdf:li rdf:parseType="Resource"><Container:Item Item:Mime="video/mp4" Item:Semantic="MotionPhoto" Item:Length="$length"/></rdf:li>

@@ -136,7 +136,7 @@ class PreviewEngine(
     private data class Movie(
         val recorder: MediaRecorder, val surface: Surface, val target: EGLSurface,
         val width: Int, val height: Int, val file: File, val finish: (File?) -> Unit,
-        val clock: FrameClock, val rate: Int, val slow:Boolean, var firstPts:Long=-1L, val rotate: Boolean, val motion: Boolean, val displayAtStart: Int
+        val clock: FrameClock, val rate: Int, val slow:Boolean, var firstPts:Long=-1L, val rotate: Boolean, val displayAtStart: Int
     )
 
     fun start() = work.post {
@@ -191,7 +191,7 @@ class PreviewEngine(
         }) detached.await(400,TimeUnit.MILLISECONDS)
     }
     fun configure(input: Geometry) {
-        work.post { feed = input; framing = null; lastAxes = -1; lastTextureTime=Long.MIN_VALUE }
+        work.post { dropLive(); feed = input; framing = null; lastAxes = -1; lastTextureTime=Long.MIN_VALUE }
     }
 
     fun attachPanel(st: SurfaceTexture) {
@@ -383,6 +383,10 @@ class PreviewEngine(
         }
         val position=stylePosition
         if (position>=0 && movie==null && panel==null && display!=null && !waiting && previous==null) {
+            if(liveEnabled && !liveBlocked && !s.grade.video && !s.nativeJpeg) {
+                val (w,h)=outputSize
+                feedLive(renderGrade(w,h,s.grade),s)
+            }
             val window=checkNotNull(display)
             if(runCatching {egl.current(window)}.isSuccess) {
                 backend="OpenGL ES 3.0 · kartu gaya"
@@ -401,6 +405,7 @@ class PreviewEngine(
             else -> min(1f,(SystemClock.uptimeMillis()-blendStart)/145f)
         }
         if (fade>=1f) { previous?.close(); previous=null }
+        if(movie==null) feedLive(target,s)
         movie?.let { m ->
             if (s.display!=m.displayAtStart) {
                 // Multi-window systems may override the clip orientation lock.
@@ -444,31 +449,74 @@ class PreviewEngine(
     }
 
     /** Encoder terpisah dari sesi Camera2. Motion memakai jalur sama tanpa mikrofon. */
+    private var live:LiveRecorder?=null
+    private var liveShape:Triple<Int,Int,Int>?=null
+    private var liveBlocked=false
+    private var liveEnabled=false
+    private fun dropLive(){
+        runCatching {live?.close()}
+        live=null
+        liveShape=null
+    }
+    fun enableLive(enabled:Boolean) {
+        work.post {
+            liveEnabled=enabled
+            liveBlocked=false
+            if(!enabled) dropLive()
+        }
+    }
+    fun suspendLive() { work.post { dropLive() } }
+    private fun feedLive(target:Fbo,s:Scene) {
+        if(!liveEnabled || liveBlocked || !egl.recordable || s.grade.video || s.nativeJpeg) return
+        runCatching {
+            val scale=960f/maxOf(target.width,target.height)
+            val w=(target.width*scale/16).roundToInt().coerceAtLeast(1)*16
+            val h=(target.height*scale/16).roundToInt().coerceAtLeast(1)*16
+            val shape=Triple(w,h,s.display)
+            if (shape!=liveShape) {
+                dropLive()
+                live=LiveRecorder(egl,copy,app.cacheDir,w,h)
+                liveShape=shape
+            }
+            live?.render(target,System.nanoTime())
+        }.onFailure {
+            Log.w("Live","Encoder Live tidak tersedia",it)
+            dropLive()
+            liveBlocked=true
+            event("Live tidak tersedia untuk bingkai ini. Foto tetap dapat diambil.")
+        }
+    }
+    fun captureLive(angle:Int,opts:LiveOptions,timing:LiveTiming,result:java.util.concurrent.CompletableFuture<File?>) {
+        val shutter=System.nanoTime()
+        if (!work.post {
+            val recorder=live
+            if(recorder==null || runCatching { recorder.capture(shutter,opts,angle,timing,result) }.isFailure)
+                result.complete(null)
+            else work.postDelayed({ if(live?.owns(result)==true) dropLive() },3800L)
+        }) result.complete(null)
+    }
     @Suppress("DEPRECATION")
-    fun record(rotation: Int, audio: Boolean, motion: Boolean, started: () -> Unit, done: (File?) -> Unit,
-               spec: VideoSpec? = null, hevc:Boolean=false, slow:Boolean=false, gps:android.location.Location?=null, onRejected: (VideoSpec) -> Unit = {}) {
+    fun record(rotation: Int, audio: Boolean, started: () -> Unit, done: (File?) -> Unit,
+               spec: VideoSpec, hevc:Boolean=false, slow:Boolean=false, gps:android.location.Location?=null, onRejected: (VideoSpec) -> Unit = {}) {
         work.post {
             if (movie != null || !::egl.isInitialized || !egl.recordable || frame == null) {
                 done(null)
                 return@post
             }
+            dropLive()
             var writer: MediaRecorder? = null
             var surface: Surface? = null
             var win: EGLSurface? = null
             var temp: File? = null
             runCatching {
                 val aspect = scene.aspect
-                require(motion || spec != null)
-                val h = spec?.height ?: 960
-                val w = spec?.width ?: ((h*aspect/16f).roundToInt()*16)
-                val rotate = !motion && aspect<1f
-                val rate = spec?.fps ?: 30
-                if (spec != null) {
-                    val target = checkNotNull(frame)
-                    // Encoder uses a quarter turn. Never stretch an old frame to meet the label.
-                    val dimensions=Pixels(target.width,target.height).upright(if (rotate) 90 else 0)
-                    require(dimensions.w>=w && dimensions.h>=h && abs(dimensions.aspect-w.toFloat()/h)<.008f)
-                }
+                val h=spec.height
+                val w=spec.width
+                val rotate=aspect<1f
+                val rate=spec.fps
+                val src=checkNotNull(frame)
+                val dimensions=Pixels(src.width,src.height).upright(if(rotate) 90 else 0)
+                require(dimensions.w>=w && dimensions.h>=h && abs(dimensions.aspect-w.toFloat()/h)<.008f)
                 val r = MediaRecorder()
                 writer = r
                 val file = File.createTempFile("capture_",".mp4",app.cacheDir)
@@ -480,7 +528,7 @@ class PreviewEngine(
                 r.setVideoSize(w,h)
                 r.setVideoFrameRate(if(slow) rate/2 else rate)
                 gps?.let { r.setLocation(it.latitude.toFloat(),it.longitude.toFloat()) }
-                r.setVideoEncodingBitRate(spec?.let { id.jristudio.leicaish.camera.Encoders.bitrate(it,hevc) } ?: 4_000_000)
+                r.setVideoEncodingBitRate(id.jristudio.leicaish.camera.Encoders.bitrate(spec,hevc))
                 if (audio) {
                     r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
                     r.setAudioEncodingBitRate(128000)
@@ -495,10 +543,10 @@ class PreviewEngine(
                 val target = egl.window(output)
                 win = target
                 r.start()
-                val next = Movie(r,output,target,w,h,file,done,FrameClock(rate),rate,slow,-1L,rotate,motion,scene.display)
+                val next = Movie(r,output,target,w,h,file,done,FrameClock(rate),rate,slow,-1L,rotate,scene.display)
                 movie = next
                 started()
-                if (motion) work.postDelayed({ if (movie === next) endMovie() },1700L)
+
             }.onFailure {
                 Log.w("GlassGL","encoder",it)
                 win?.let { target -> egl.destroy(target) }
@@ -506,12 +554,12 @@ class PreviewEngine(
                 writer?.release()
                 temp?.delete()
                 movie = null
-                if (hevc && (spec==null || spec in id.jristudio.leicaish.camera.Encoders.avc)) {
+                if (hevc && spec in id.jristudio.leicaish.camera.Encoders.avc) {
                     event("HEVC ditolak. Mencoba H.264.")
-                    record(rotation,audio,motion,started,done,spec,false,slow,gps,onRejected)
+                    record(rotation,audio,started,done,spec,false,slow,gps,onRejected)
                     return@post
                 }
-                if (spec != null && !audio) onRejected(spec)
+                if (!audio) onRejected(spec)
                 done(null)
             }
         }
@@ -520,7 +568,7 @@ class PreviewEngine(
     private fun endMovie() {
         val m = movie ?: return
         movie = null
-        if (!m.motion) videoReport = "Klip terakhir · target ${m.rate} fps · ${m.clock.frames} frame diajukan · " +
+        videoReport = "Klip terakhir · target ${m.rate} fps · ${m.clock.frames} frame diajukan · " +
             "${m.clock.missed} interval kosong sebelum encoder"
         egl.destroy(m.target)
         val ok = runCatching { m.recorder.stop() }.isSuccess
@@ -532,6 +580,7 @@ class PreviewEngine(
     fun close() {
         work.post {
             work.removeCallbacks(bridgeTick)
+            dropLive()
             endMovie()
             if (::input.isInitialized) {
                 input.setOnFrameAvailableListener(null)

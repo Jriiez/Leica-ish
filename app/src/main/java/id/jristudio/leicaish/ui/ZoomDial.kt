@@ -34,7 +34,7 @@ internal fun ZoomDial(kit: Kit, expanded: Boolean, setDial: (Boolean)->Unit, ope
     val bounds=info.capabilities.recordBounds.takeIf { kit.recording }
     val minZ=bounds?.low ?: info.minZoom
     val maxZ=bounds?.high ?: info.maxZoom
-    val keys=remember(info.capabilities.ultraStop,info.capabilities.tele) { Optics.keys(info.capabilities.ultraStop,info.capabilities.tele) }
+    val keys=remember(info.capabilities.ultraStop,info.capabilities.tele,minZ,maxZ) { info.capabilities.stops(minZ,maxZ) }
     val stops=rememberUpdatedState(keys)
     val rowSize=if(keys.size<=5) rowWidth else rowWidth*(keys.size/5f)
     var drag by remember { mutableStateOf<Float?>(null) }
@@ -54,7 +54,7 @@ internal fun ZoomDial(kit: Kit, expanded: Boolean, setDial: (Boolean)->Unit, ope
             kit.zoomPulse.tick(view,true)
             kit.camera.setZoom(value,true)
         } else if (kit.recording) kit.message(if (info.format==VideoSpec())
-            "Lensa ini tidak tersedia untuk sesi aktif" else "Pindah kamera terpisah tersedia pada HD 30 · 16:9 SDR")
+            "Lensa ini tidak tersedia untuk sesi aktif" else "Pindah kamera terpisah tersedia pada 1080p 30 · 16:9 SDR")
         else if (value<1f && !info.front && !kit.busy) toDebug.value()
         setDial(false)
     }
@@ -184,7 +184,7 @@ private fun ArcScale(z: Float, features: Features, low: Float, high: Float) {
             paint.color=ink.copy(alpha=ink.alpha*.78f).toArgb()
             drawContext.canvas.nativeCanvas.drawText("${features.equivalent(zoom)}MM",top.x,46.dp.toPx(),paint)
         }
-        val keys=(Optics.keys(features.ultraStop,features.tele) + listOf(8f,10f,15f,20f,30f,50f,75f,100f)
+        val keys=(features.stops(low,high) + listOf(8f,10f,15f,20f,30f,50f,75f,100f)
             .filter { it<=max(8f,high*1.3f) }).distinct().sorted()
         val arc = Path().apply { addOval(Rect(pivot,radius)) }
         clipPath(arc) {

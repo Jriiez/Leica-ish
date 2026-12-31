@@ -89,13 +89,13 @@ internal class CameraFormats(private val p: Path) {
                 val proof=size in profiles60 || runCatching {
                     p.map.getOutputMinFrameDuration(android.media.MediaRecorder::class.java,size) in 1L..17_050_000L
                 }.getOrDefault(false)
-                for (route in StreamPolicy.candidates(activities,duration,hs,sensorControl,proof))
+                for (route in StreamPolicy.lockedRoutes(activities,duration,hs,sensorControl,proof))
                     routes.putIfAbsent(route,size)
             } else if (Formats.compatible(spec,if(matches) source else Pixels(spec.width,spec.height),duration,activities)) routes.putIfAbsent(FastRoute.AE,size)
         }
         if (routes.isEmpty()) null else spec to routes.toMap()
     }.toMap()
-    val ae60=StreamPolicy.ae60(activities)?.let { android.util.Range(it.first,it.last) }
+    val ae60=activities.firstOrNull {it==60..60}?.let { android.util.Range(60,60) }
     fun route(v:VideoSpec, failed:Set<FastRoute>):FastRoute? {
         // Fixed AE has priority. A variable range may slow down in the dark.
         val order=if(v.fps==60 && ae60?.lower!=60) listOf(FastRoute.BURST,FastRoute.SENSOR,FastRoute.AE)
@@ -122,6 +122,7 @@ internal class CameraFormats(private val p: Path) {
     private val useScene = Q.CONTROL_MODE_USE_SCENE_MODE in c[C.CONTROL_AVAILABLE_MODES].orEmptyInts()
     private val focus = c[C.CONTROL_AF_AVAILABLE_MODES].orEmptyInts()
     private val modes = c[C.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES].orEmptyInts()
+        .filter { mode -> p.physical==null || p.lens[C.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES]?.contains(mode)==true }
     private val previewEis = Build.VERSION.SDK_INT >= 33 &&
         Q.CONTROL_VIDEO_STABILIZATION_MODE_PREVIEW_STABILIZATION in modes
     private val eis = (previewEis || Q.CONTROL_VIDEO_STABILIZATION_MODE_ON in modes) &&
@@ -136,7 +137,8 @@ internal class CameraFormats(private val p: Path) {
         Q.CONTROL_AE_MODE_OFF in c[C.CONTROL_AE_AVAILABLE_MODES].orEmptyInts() &&
         Q.SENSOR_EXPOSURE_TIME in p.keys && Q.SENSOR_SENSITIVITY in p.keys &&
         c[C.SENSOR_INFO_EXPOSURE_TIME_RANGE]!=null && c[C.SENSOR_INFO_SENSITIVITY_RANGE]!=null
-    private val ois = Q.LENS_OPTICAL_STABILIZATION_MODE in p.keys && Q.LENS_OPTICAL_STABILIZATION_MODE_ON in c[C.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION].orEmptyInts()
+    private val ois = Q.LENS_OPTICAL_STABILIZATION_MODE in p.keys && Q.LENS_OPTICAL_STABILIZATION_MODE_ON in c[C.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION].orEmptyInts() &&
+        (p.physical==null || p.lens[C.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION]?.contains(Q.LENS_OPTICAL_STABILIZATION_MODE_ON)==true)
     val faceMode = c[C.STATISTICS_INFO_AVAILABLE_FACE_DETECT_MODES].orEmptyInts().firstOrNull {
         it==Q.STATISTICS_FACE_DETECT_MODE_SIMPLE || it==Q.STATISTICS_FACE_DETECT_MODE_FULL
     }

@@ -47,17 +47,25 @@ fun CameraScreen(kit: Kit, audio: () -> Unit) {
     fun open(target: Panel) {
         if(kit.busy || panel==target) return
         dial=false
-        if(target==Panel.CAMERA) settingsTab.intValue=if(video) 1 else 0
+        if(target==Panel.CAMERA) settingsTab.intValue=0
         panel?.let { history.add(it) }
         panel=target
     }
     fun close() { panel=null;history.clear() }
-    fun back() { panel=history.removeLastOrNull() }
+    fun back() {
+        if(panel==Panel.CAMERA && settingsTab.intValue!=0) settingsTab.intValue=0
+        else panel=history.removeLastOrNull()
+    }
     SideEffect {
         kit.controlsCovered=panel!=null && panel!=Panel.LOOKS
         kit.camera.hot=kit.power.thermal>=android.os.PowerManager.THERMAL_STATUS_MODERATE
         kit.gpu.settingsVisible=panel==Panel.CAMERA
         kit.gpu.dimDisplay=kit.dimmed
+    }
+    val liveActive=kit.motion && !video && !full && kit.mode!=Mode.NIGHT && kit.encode
+    LaunchedEffect(liveActive,pref.live,panel==Panel.CAMERA) {
+        kit.camera.live(pref.live.takeIf {liveActive})
+        kit.gpu.enableLive(liveActive && panel!=Panel.CAMERA)
     }
     LaunchedEffect(pref.prefer60,guard) { kit.camera.preferFast(pref.prefer60 && guard==0) }
     LaunchedEffect(kit.mode,info.front,full) { dial=false }
@@ -116,8 +124,9 @@ fun CameraScreen(kit: Kit, audio: () -> Unit) {
         val enabledPinch=rememberUpdatedState(panel==null && !full && !kit.processing)
         var multiTouch by remember { mutableStateOf(false) }
         val capabilities=kit.info.capabilities
-        val pinchStops=rememberUpdatedState(remember(capabilities.ultraStop,capabilities.tele) {
-            Optics.keys(capabilities.ultraStop,capabilities.tele)
+        val limits=capabilities.recordBounds.takeIf {kit.recording}
+        val pinchStops=rememberUpdatedState(remember(capabilities.ultraStop,capabilities.tele,info.minZoom,info.maxZoom,limits) {
+            capabilities.stops(limits?.low ?: info.minZoom,limits?.high ?: info.maxZoom)
         })
         val pinch=Modifier.pointerInput(kit) {
             awaitEachGesture {
