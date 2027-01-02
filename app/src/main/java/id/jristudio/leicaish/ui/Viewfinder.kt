@@ -117,8 +117,6 @@ fun CameraScreen(kit: Kit, audio: () -> Unit) {
         SideEffect {
             kit.gpu.scene=scene
             kit.gpu.arc=if(dial && panel==null) arc else empty
-            kit.gpu.top=empty
-            kit.gpu.zoom=empty
         }
         val view=LocalView.current
         val enabledPinch=rememberUpdatedState(panel==null && !full && !kit.processing)

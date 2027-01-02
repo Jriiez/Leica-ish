@@ -162,7 +162,7 @@ class LibraryWriter(
             exif.setAttribute(Exif.TAG_MODEL,native?.getAttribute(Exif.TAG_MODEL) ?: Build.MODEL)
             exif.setAttribute(Exif.TAG_SOFTWARE,if (processed) "Leica-ish / ${shot.scene.grade.look.label}" else "Leica-ish / HAL")
             if (frames.size>1 || shot.scene.grade.night) {
-                exif.setAttribute(Exif.TAG_IMAGE_DESCRIPTION,"Leica-ish 0.8.0 | frames $used/${frames.size} | short $usedShort")
+                exif.setAttribute(Exif.TAG_IMAGE_DESCRIPTION,"Leica-ish 0.9.0 | frames $used/${frames.size} | short $usedShort")
             }
             val angle = if (processed || geometryOnly) exifAngle(shot.residual)
                         else exifAngle(jpegRotation(sensor,shot.device,front),front && shot.scene.mirror)

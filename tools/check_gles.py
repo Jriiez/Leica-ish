@@ -184,29 +184,36 @@ oes=texture(0,0,target=0x8D65)
 extension("glEGLImageTargetTexture2DOES",None,U,P)(0x8D65,image)
 assert not gl.glGetError()
 count=0
-for facing in [1,-1]:
-    for w,h in [(144,192),(108,192),(86,192),(144,144)]:
-        a=w/h
-        xspan=min(1.,a/.75)
-        yspan=min(1.,.75/a)
-        orient=signed(0,1,-1,0,yspan,xspan) if facing==1 else signed(0,-1,-1,0,yspan,xspan)
-        gl.glUseProgram(tone)
-        matrix(tone,"frameToBuffer",orient)
-        photo=render(w,h)
-        gl.glUseProgram(external)
-        matrix(external,"frameToBuffer",orient)
-        for swap in (False,True):
-            for sx in (-1,1):
-                for sy in (-1,1):
-                    l,m,n,o=(0,sx,sy,0) if swap else (sx,0,0,sy)
-                    matrix(external,"producer",signed(l,m,n,o))
-                    matrix(external,"queueInverse",signed(l,n,m,o))
-                    screen=render(w,h)
-                    rows=[screen[i:i+4*w] for i in range(0,len(screen),4*w)]
-                    # Baris GL berawal dari bawah, sedangkan Bitmap dibaca dari atas.
-                    actual=b''.join(rows[::-1])
-                    assert max(abs(a-b) for a,b in zip(actual,photo)) <= 1,(facing,w,h,swap,sx,sy)
-                    count+=1
+for profile in (0,1):
+    for shader in (tone,external):
+        gl.glUseProgram(shader)
+        uniform(shader,"look",profile)
+    for facing in [1,-1]:
+        for w,h in [(144,192),(108,192),(86,192),(144,144)]:
+            a=w/h
+            xspan=min(1.,a/.75)
+            yspan=min(1.,.75/a)
+            orient=signed(0,1,-1,0,yspan,xspan) if facing==1 else signed(0,-1,-1,0,yspan,xspan)
+            gl.glUseProgram(tone)
+            matrix(tone,"frameToBuffer",orient)
+            photo=render(w,h)
+            gl.glUseProgram(external)
+            matrix(external,"frameToBuffer",orient)
+            for swap in (False,True):
+                for sx in (-1,1):
+                    for sy in (-1,1):
+                        l,m,n,o=(0,sx,sy,0) if swap else (sx,0,0,sy)
+                        matrix(external,"producer",signed(l,m,n,o))
+                        matrix(external,"queueInverse",signed(l,n,m,o))
+                        screen=render(w,h)
+                        rows=[screen[i:i+4*w] for i in range(0,len(screen),4*w)]
+                        # Baris GL berawal dari bawah, sedangkan Bitmap dibaca dari atas.
+                        actual=b''.join(rows[::-1])
+                        assert max(abs(a-b) for a,b in zip(actual,photo)) <= 1,(facing,w,h,swap,sx,sy)
+                        count+=1
+for shader in (tone,external):
+    gl.glUseProgram(shader)
+    uniform(shader,"look",0)
 assert destroy(d,image)
 print("OES ↔ JPEG 2D",count,"kombinasi rotasi/mirror/crop lulus, toleransi 1/255")
 # Blur dua FBO 1/4 dan tiga pass aktual
@@ -337,6 +344,24 @@ assert all(moved[4*(y*W+W-4):4*(y+1)*W]==ref[4*(y*W+W-4):4*(y+1)*W] for y in ran
 print("Braket sorotan, bayangan dan batas di luar frame OK")
 gl.glUseProgram(tone)
 gl.glActiveTexture(0x84C0)
+# Synthetic reference patches in sRGB, same inputs as the v0.8.0 checks.
+patches=[(50,50,50),(132,132,132),(96,154,209),(86,145,89),(197,80,46),
+         (206,151,118),(112,77,57),(180,180,180)]
+texture(W,H,bytes(k for y in range(H) for x in range(W) for k in (*patches[x//18],255)))
+matrix(tone,"frameToBuffer",signed(1,0,0,1))
+uniform(tone,"look",1)
+result=render()
+chips=[result[4*x:4*x+3] for x in range(9,W,18)]
+assert 40<=chips[0][0]<46 and chips[0][0]==chips[0][1]==chips[0][2]
+for idx,previous in ((2,141),(3,78),(4,202)):
+    assert max(chips[idx])-min(chips[idx])>previous
+for chip,old in zip(chips[5:7],[(233,171,133),(118,80,58)]):
+    assert max(abs(x-y) for x,y in zip(chip,old))<=2
+texture(W,H,gray(125 if x<W//2 else 165 for y in range(H) for x in range(W)))
+edge=render()[::4]
+assert 0 < edge[W//2]+edge[W//2-5]-edge[W//2+4]-edge[W//2-1] <= 9
+print("Vibrant: shadow and chroma targets, skin patches and local contrast OK")
+uniform(tone,"look",0)
 texture(W,H,gray(x*255//(W-1) for y in range(H) for x in range(W)))
 matrix(tone,"frameToBuffer",signed(1,0,0,1))
 uniform(tone,"vignette",0.)
@@ -433,3 +458,39 @@ uniform(copy,"drift",1.)
 hold=render()
 assert hold!=clear and statistics.pstdev(hold[::4])<statistics.pstdev(clear[::4])
 print("Held frame optical blur + crop OK")
+
+# Compare a scissored bottom-right control with a full-frame Gaussian. Clear
+# scratch pixels to a sentinel to catch taps leaking outside the padded area.
+gl.glUseProgram(kernel)
+gl.glActiveTexture(0x84C0)
+src_id=texture(W,H,bytes(ch for y in range(H) for x in range(W)
+    for ch in (x*255//(W-1),y*255//(H-1),255*((x//9+y//7)%2),255)))
+gl.glBindFramebuffer(0x8D40,fb)
+def blur_crop(box=None):
+    a,b=texture(W//4,H//4),texture(W//4,H//4)
+    for i,(tex,target,x,y) in enumerate([(src_id,a,1/W,1/H),(a,b,3/W,0.),(b,a,0.,3/H)]):
+        gl.glFramebufferTexture2D(0x8D40,0x8CE0,0x0DE1,target,0)
+        gl.glClearColor(F(1.),F(0.),F(.5),F(1.))
+        gl.glClear(0x4000)
+        gl.glBindTexture(0x0DE1,tex)
+        uniform(kernel,"stepUV",x,y)
+        uniform(kernel,"downsample",1 if i==0 else 0)
+        if box:
+            gl.glEnable(0x0C11)
+            gl.glScissor(*box)
+        pixels=render(W//4,H//4)
+        gl.glDisable(0x0C11)
+    return pixels
+whole=blur_crop()
+for left,top,right,bottom in [(96,135,136,175),(6,8,46,48),(0,120,144,192)]:
+    x,y=int((left-40)/4)-2,int((H-bottom-40)/4)-2
+    box=x,y,int((right+40)/4)+3-x,int((H-top+40)/4)+3-y
+    roi=blur_crop(box)
+    assert roi!=whole
+    for j in range((H-bottom)//4,(H-top)//4):
+        start=j*W+(left//4)*4
+        end=j*W+(right//4)*4
+        assert roi[start:end]==whole[start:end]
+gl.glBindFramebuffer(0x8D40,0)
+print("Scissor vs full Gaussian: 2 circular control bounds and bottom sheet OK")
+

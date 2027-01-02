@@ -7,7 +7,9 @@ enum class Quality(val label: String, val short: String, val lines: Int, val mbp
     QHD("2K","2K",1440,25), UHD("4K","4K",2160,48)
 }
 enum class Gate(val label: String) { WIDE("16:9"), FULL("4:3 FULL") }
-enum class Stabilizer { OFF, EIS, OIS }
+enum class Stabilizer(val label:String) {
+    OFF("Mati"), EIS("EIS Standar"), OIS("OIS"), SUPER("Super")
+}
 
 data class VideoSpec(val quality: Quality = Quality.FHD, val fps: Int = 30, val gate: Gate = Gate.WIDE) {
     val height get() = quality.lines

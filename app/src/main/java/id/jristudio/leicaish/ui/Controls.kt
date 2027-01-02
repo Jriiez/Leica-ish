@@ -38,7 +38,7 @@ internal val Mist = Color(0x54131619)
 internal enum class Panel(val title: String) {
     PRO("SETELAN PRO"), LOOKS("GAYA"), QUICK("Kontrol cepat"), FORMAT("FORMAT"), EV("EKSPOSUR"), GUIDE("PANDUAN"),
     GLASS("LIQUID GLASS"), LIVE("LIVE"), WATERMARK("WATERMARK"), TONE("FILTER"), STYLE("GAYA"), CAMERA("PENGATURAN"),
-    DEBUG("Camera Info / Debug"), TOOLS("ALAT"), RES("FULL RES"), ABOUT("TENTANG"), RATIO("RASIO")
+    DEBUG("Camera Info / Debug"), TOOLS("ALAT"), RES("FULL RES"), ABOUT("TENTANG"), RATIO("RASIO"), STABILIZATION("STABILISASI")
 }
 
 @Composable
@@ -62,7 +62,7 @@ fun PermissionView(request: () -> Unit, settings: () -> Unit) {
 }
 
 internal enum class Symbol { FLASH, MOTION, STYLE, TUNER, FLIP, PHOTO, GUARD, CLOSE, STABLE, GRID, GEAR, INFO,
-    PLUS, MARK, SAMPLE, CURVE, BRACKET, DOTS, MACRO, SCAN, STAR, CARDS, TIMER, MOON, ACTION, BACK }
+    PLUS, MARK, SAMPLE, CURVE, BRACKET, DOTS, MACRO, SCAN, STAR, CARDS, TIMER, MOON, SUPER, OPTICAL, BACK }
 @Composable
 internal fun Glyph(symbol: Symbol, color: Color, modifier: Modifier = Modifier, off: Boolean = false) {
     Canvas(modifier.size(24.dp)) {
@@ -128,9 +128,12 @@ internal fun Glyph(symbol: Symbol, color: Color, modifier: Modifier = Modifier, 
                     if (symbol == Symbol.SCAN) for (i in 0..2) line(7f,9f+i*3,17f,9f+i*3)
                 }
                 Symbol.PLUS -> { line(6f,8f,18f,8f); line(12f,2f,12f,14f); line(6f,20f,18f,20f) }
-                Symbol.STABLE -> {
-                    drawRoundRect(color,Offset(5f,6f),Size(14f,12f),CornerRadius(3f),style=pen)
-                    for (x in listOf(1.5f,22.5f)) line(x,8.5f,x,15.5f)
+                Symbol.STABLE, Symbol.SUPER, Symbol.OPTICAL -> {
+                    drawRoundRect(color,Offset(5.8f,6.8f),Size(12.4f,10.4f),CornerRadius(2.7f),style=pen)
+                    drawArc(color,148f,64f,false,Offset(1.3f,2f),Size(14f,20f),style=pen)
+                    drawArc(color,-32f,64f,false,Offset(8.7f,2f),Size(14f,20f),style=pen)
+                    if (symbol==Symbol.SUPER) drawCircle(color,1.65f,center)
+                    if (symbol==Symbol.OPTICAL) drawCircle(color,2.55f,center,style=pen)
                 }
                 Symbol.GEAR -> {
                     drawCircle(color,7.25f,center,style=pen)
@@ -190,13 +193,6 @@ internal fun Glyph(symbol: Symbol, color: Color, modifier: Modifier = Modifier, 
                     cubicTo(17f,22f,21f,19f,22f,15f)
                     cubicTo(14f,18f,6f,10f,10f,2f);close()
                 },color)
-                Symbol.ACTION -> {
-                    drawCircle(color,2f,Offset(16f,4f))
-                    line(6f,11f,9f,7f);line(9f,7f,15f,8f);line(15f,8f,18f,12f)
-                    line(18f,12f,22f,10f);line(14f,8f,11f,14f);line(11f,14f,17f,17f)
-                    line(17f,17f,16f,22f);line(11f,14f,7f,20f);line(7f,20f,2f,19f)
-                    line(1.5f,5f,6f,5f);line(2f,14f,6f,14f)
-                }
                 Symbol.BACK -> { line(15f,5f,8f,12f);line(8f,12f,15f,19f) }
                 Symbol.CLOSE -> { line(5f,5f,19f,19f);line(5f,19f,19f,5f) }
             }
@@ -265,8 +261,7 @@ internal fun ToolRow(kit: Kit, open: (Panel)->Unit, modifier: Modifier) {
             .clickable(enabled=active,role=Role.Button) {
                 kit.update(kit.prefs.copy(grade=tone.copy(look=tone.look.nextQuick())))
             },contentAlignment=Alignment.Center) {
-            Text(tone.look.badge,Modifier.clip(CircleShape).background(Color(0xdc151517))
-                .border(.75.dp,ink.copy(.61f),CircleShape).padding(horizontal=9.dp,vertical=5.dp),
+            Text(tone.look.badge,Modifier.glassButton(tone.look!=Look.ORIGINAL).padding(horizontal=9.dp,vertical=5.dp),
                 maxLines=1,softWrap=false,fontWeight=FontWeight.Bold,fontSize=10.sp,
                 lineHeight=12.sp,letterSpacing=.25.sp,color=ink)
         }
@@ -298,12 +293,11 @@ internal fun VideoBadge(format:VideoSpec) {
 }
 
 @Composable
-internal fun RoundTool(title: String, modifier: Modifier, enabled: Boolean=true, tap: ()->Unit, body: @Composable ()->Unit) {
+internal fun RoundTool(title: String, modifier: Modifier, enabled: Boolean=true, tap: ()->Unit, backdrop:Modifier=Modifier, body: @Composable ()->Unit) {
     Box(modifier.size(48.dp).alpha(if(enabled) 1f else .43f)
         .semantics { contentDescription=title }
         .clip(CircleShape).clickable(enabled=enabled,role=Role.Button,onClick=tap),contentAlignment=Alignment.Center) {
-        Box(Modifier.size(40.dp).clip(CircleShape).background(Mist)
-            .border(1.dp,Hairline,CircleShape),contentAlignment=Alignment.Center) { body() }
+        Box(Modifier.size(40.dp).then(backdrop).glassButton(),contentAlignment=Alignment.Center) { body() }
     }
 }
 
@@ -333,9 +327,9 @@ internal fun ShutterBar(kit: Kit, modifier: Modifier, rail: Boolean=false, style
         }
         val place=Modifier.align(if(rail) Alignment.BottomCenter else Alignment.CenterEnd)
         if(kit.recording && kit.prefs.options.tags) {
-            Text("Tandai ${kit.markerCount}",place.clip(CircleShape).background(Color.Black.copy(.56f))
+            Text("Tandai ${kit.markerCount}",place.glassButton(true)
                 .clickable(onClick=kit::markClip).padding(12.dp),fontSize=12.sp,color=Gold)
-        } else if(!kit.recording && !styles) RoundTool("Kontrol cepat",place,!kit.busy,open) {
+        } else if(!kit.recording && !styles) RoundTool("Kontrol cepat",place,!kit.busy,open,Modifier.controlBackdrop(kit,true)) {
             Glyph(Symbol.DOTS,Color.White,Modifier.size(20.dp))
         }
     }
@@ -379,13 +373,13 @@ internal fun ModeDock(kit: Kit, modifier: Modifier) {
         fun extra(i:Int)=when(i){0->-18f;1->-9f;else->0f}*scale
         val index=floor(position).toInt()
         val bias=extra(index)+(extra(index+1)-extra(index))*(position-index)
+        val material=kit.power.effective(kit.prefs.glass)
+        val liquid=material.finish==Finish.LIQUID
         Box(Modifier.width(width).height(46.dp).clip(CircleShape)
-            .background(Color(0xff161616).copy(.94f*(1f-f))),contentAlignment=Alignment.Center) {
-            val material=kit.power.effective(kit.prefs.glass)
-            val liquid=material.finish==Finish.LIQUID
+            .background(GlassInk.copy((if(liquid) .38f else .94f)*(1f-f))),contentAlignment=Alignment.Center) {
             // A compact second EGL surface samples the mirrored viewfinder. Avoid
             // compositing another window under recorder or power pressure.
-            if(liquid && !kit.busy && kit.power.stage(material)==0 && kit.info.format?.fps!=60 &&
+            if(android.os.Build.VERSION.SDK_INT>=31 && liquid && !kit.busy && kit.power.stage(material)==0 && kit.info.format?.fps!=60 &&
                 (kit.info.format?.height ?: 0)<2160) {
                 LiveGlass(kit,Modifier.matchParentSize().alpha((1f-f)*.86f),23f)
             }
@@ -425,7 +419,8 @@ internal fun ModeDock(kit: Kit, modifier: Modifier) {
                 else Glyph(Symbol.PHOTO,Ash,Modifier.size(19.dp))
             }
             RoundTool("Ganti kamera",Modifier.align(Alignment.CenterEnd).then(reveal),
-                !dragging && kit.info.switchable && !kit.busy,kit::flip) {
+                !dragging && kit.info.switchable && !kit.busy,kit::flip,
+                if(dragging) Modifier else Modifier.controlBackdrop(kit,false)) {
                 Glyph(Symbol.FLIP,Color.White,Modifier.size(23.dp))
             }
         }

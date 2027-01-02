@@ -94,6 +94,7 @@ class CameraEngine(
     private var native = false
     private var stabilization = Stabilizer.OFF
     private val rejected = mutableMapOf<String,MutableSet<VideoSpec>>()
+    private val sourceIndex=mutableMapOf<Pair<String,VideoSpec>,Int>()
     private val failedRates=mutableMapOf<Pair<String,VideoSpec>,MutableSet<FastRoute>>()
     private var ratePath=FastRoute.AE
     private val cadence=SensorCadence()
@@ -134,6 +135,16 @@ class CameraEngine(
         return if (ratePath!=FastRoute.AE && inVideo && chosen!=null)
             list.copy(hdrPlus=list.hdrPlus.filterNot { it==chosen },
                 stabilizers=if(ratePath==FastRoute.BURST) listOf(Stabilizer.OFF) else list.stabilizers) else list
+    }
+    private fun nextSource(p:Path,spec:VideoSpec):Boolean {
+        if (ratePath!=FastRoute.AE) return false
+        val id=p.name to spec
+        val index=sourceIndex[id] ?: 0
+        val next=p.formats.nextFhdSource(spec,index) ?: return false
+        sourceIndex[id]=index+1
+        note("Mencoba sumber $next untuk ${spec.title}")
+        open(p)
+        return true
     }
     private fun tryNextRate(p:Path, spec:VideoSpec) {
         val failed=failedRates.getOrPut(p.name to spec) { mutableSetOf() }
@@ -272,6 +283,7 @@ class CameraEngine(
     private var lastTraceAt = 0L
     private val clipSensors = ArrayDeque<String>()
     private var reportedStabilizer = "—"
+    private var oisActive:Boolean?=null
     private var optionalControls = true
     private var lastExposure = 0L
     private var lastIso = 0
@@ -315,6 +327,7 @@ class CameraEngine(
             optionalControls=true
             autoStabilize=true
             rejected.clear()
+            sourceIndex.clear()
             failedRates.clear()
             bridgeFailed=false
             pendingZoom=null
@@ -382,6 +395,7 @@ class CameraEngine(
         lastExposure=0
         lastIso=0
         reportedStabilizer="—"
+        oisActive=null
         stabilizationFrames=0
         stabilizationTried=false
         restoring=false
@@ -441,12 +455,12 @@ class CameraEngine(
         val attempt=chosen
         if (!skipRoute && attempt!=null && attempt.fps==60 &&
             (ratePath!=FastRoute.AE || !optionalControls || why.startsWith("Tidak ada"))) {
-            tryNextRate(p,attempt)
+            if (!nextSource(p,attempt)) tryNextRate(p,attempt)
             return
         }
         when {
             !skipRoute && autoStabilize && inVideo && stabilization!=Stabilizer.OFF &&
-                lensFeatures(p).stabilizers.size>2 -> {
+                Stabilizer.OIS in lensFeatures(p).stabilizers && Stabilizer.EIS in lensFeatures(p).stabilizers -> {
                 autoStabilize=false
                 stabilization=if (stabilization==Stabilizer.EIS) Stabilizer.OIS else Stabilizer.EIS
                 note("Mencoba stabilisasi $stabilization")
@@ -461,6 +475,7 @@ class CameraEngine(
             }
             !skipRoute && inVideo && chosen != null -> {
                 val previous = checkNotNull(chosen)
+                if (nextSource(p,previous)) return
                 rejected.getOrPut(p.name) { mutableSetOf() }.add(previous)
                 val next = Formats.fallback(caps(p).videos)
                 if (next != null) {
@@ -536,7 +551,7 @@ class CameraEngine(
             chosen=when {
                 !inVideo -> null
                 clip -> checkNotNull(clipSpec)
-                else -> StreamPolicy.choose(available.videos,wish,ultra)
+                else -> StreamPolicy.choose(available.videos,wish)
             }
             val video = chosen
             val inputSpec=if(clip && video==VideoSpec() && ultra)
@@ -550,13 +565,14 @@ class CameraEngine(
                 else if (wasDowngraded && !ultra) message("Kembali ke ${video.title}")
                 wasDowngraded=ultra && video!=wish
             }
-            val streams = if (inputSpec != null) Streams(p.formats.video(inputSpec,ratePath),ImageFormat.PRIVATE)
+            val streams = if (inputSpec != null) Streams(p.formats.video(inputSpec,ratePath,
+                sourceIndex[p.name to inputSpec] ?: 0),ImageFormat.PRIVATE)
                 else p.outputs(safe,forceYuv,native,zoom<1f && !p.front)
             val resize=!::feed.isInitialized || feed.preview!=streams.geometry.preview || view==null
             feed = streams.geometry
             val size = feed.jpeg
             if(resize) tex.setDefaultBufferSize(feed.preview.w,feed.preview.h)
-            gpu.configure(feed)
+            gpu.configure(feed,video)
             if (view==null) view = Surface(tex)
             if (!inVideo) jpg = reader(size.w,size.h,streams.format,key)
             if (!night && !native && wantRaw && p.raw != null && zoom >= 1f && !inVideo && streams.format == ImageFormat.JPEG)
@@ -655,14 +671,17 @@ class CameraEngine(
         val allow60 = (zoom>=1f || p.front) && prefer60 && !night && !safe && !inVideo && raw == null && duration in 1L..16_800_000L
         if (inVideo && chosen?.fps==60 && ratePath==FastRoute.AE) {
             // The identical Range is installed on the session AND every request.
-            fps=checkNotNull(p.formats.ae60)
+            fps=p.formats.ae60
             return
         }
-        if (inVideo && ratePath==FastRoute.SENSOR && manualProduct>0.0) {
-            fps=null
+        if (inVideo && ratePath==FastRoute.SENSOR) {
+            // Meter only until the first valid exposure product. Manual requests
+            // set SENSOR_FRAME_DURATION themselves; never impose [30,30].
+            fps=if(manualProduct>0.0) null else options.filter { it.upper==60 }.maxByOrNull { it.lower }
             return
         }
-        val goal = if (inVideo && reduced && !slow) minOf(chosen?.fps ?: 30,30) else if (inVideo && ratePath==FastRoute.SENSOR) 30 else chosen?.fps ?: if (allow60 && options.any { it.upper == 60 }) 60 else 30
+        val goal = if (inVideo && reduced && !slow) minOf(chosen?.fps ?: 30,30)
+            else chosen?.fps ?: if (allow60 && options.any { it.upper == 60 }) 60 else 30
         fps = (if (inVideo && reduced && !slow) options.filter { it.upper<=goal && it.lower>=12 }.maxWithOrNull(
             compareBy<Range<Int>> { it.upper }.thenBy { -it.lower }) else null)
             ?: (if (night || (!inVideo && zoom<1f)) options.filter { it.upper==goal }.minByOrNull { it.lower } else null)
@@ -694,7 +713,7 @@ class CameraEngine(
             }
         }
         val low=if (p.front) p.range?.lower?.coerceAtMost(1f) ?: 1f else if (ultra) all.ultraStop else 1f
-        val retries=if(inVideo && zoom>=1f) rejected[p.name].orEmpty().filter {
+        val retries=if(inVideo) rejected[p.name].orEmpty().filter {
             it.fps==60 && it in p.formats.features.videos
         } else emptyList()
         val shown=if(retries.isEmpty()) available else available.copy(videos=(available.videos+retries).distinct())
@@ -756,7 +775,7 @@ class CameraEngine(
             locked = aeLocked, minEV = r.lower*step, maxEV = r.upper*step, ev = ev,
             fps = if (chosen?.fps==60 && !reduced) 60 else fps?.upper ?: 30, sensorRate=actualRate, diagnostic = trace, route = status,
             numeric = probe, routes = all.routes.size, capabilities = shown, format = chosen,
-            hdr = hdr, macro = macro, stabilizer = stabilization, fullRes = native,
+            hdr = hdr, macro = macro, stabilizer = stabilization, oisActive=oisActive, fullRes = native,
             mp = (feed.jpeg.w.toLong()*feed.jpeg.h/1_000_000f).roundToInt()))
     }
 
@@ -795,11 +814,14 @@ class CameraEngine(
         h.post {
             val p = current ?: return@post
             if (clip || !inVideo || waiting != null) return@post
+            if (spec==chosen && (spec.fps!=60 || actualRate>=54f)) return@post
             if (spec.fps==60) {
                 failedRates.remove(p.name to spec)
                 rejected[p.name]?.remove(spec)
             }
-            if (spec !in caps(p).videos || spec==chosen && (spec.fps!=60 || actualRate>=54f)) return@post
+            if (spec !in caps(p).videos) return@post
+            sourceIndex.remove(p.name to spec)
+            optionalControls=true
             wish = spec
             autoStabilize=true
             safe = false
@@ -811,9 +833,11 @@ class CameraEngine(
             val p = current ?: return@post
             if (!active || chosen != spec || !inVideo) return@post
             note("MediaRecorder menolak ${spec.title}")
+            // The completion callback reports recorder errors. Leave a valid
+            // 60 fps camera session open so the user can retry immediately.
+            if (spec.fps==60) return@post
             rejected.getOrPut(p.name) { mutableSetOf() }.add(spec)
-            if (spec.fps==60) message("Encoder menolak 60 fps. Coba lagi atau pilih laju lain di FORMAT.")
-            else if (zoom>=1f) wish = Formats.fallback(caps(p).videos) ?: VideoSpec()
+            if (zoom>=1f) wish = Formats.fallback(caps(p).videos) ?: VideoSpec()
             open(p)
         }
     }
@@ -845,6 +869,7 @@ class CameraEngine(
     fun stabilize(value: Stabilizer) = change {
         if (inVideo && value in info.capabilities.stabilizers) {
             autoStabilize=false
+            oisActive=null
             stabilization=value
         }
     }
@@ -1090,7 +1115,7 @@ class CameraEngine(
             if (abs(next-start)<.0001f) return@post
             if (crossing && next<1f) basePhysical=lastId
             val reformat = !clip && inVideo && crossing && from==to && wish.fps==60 &&
-                StreamPolicy.choose(logicalFormats(from,next<1f,all.optics(from,rejected[from.name].orEmpty()).videos),wish,next<1f)!=chosen
+                StreamPolicy.choose(logicalFormats(from,next<1f,all.optics(from,rejected[from.name].orEmpty()).videos),wish)!=chosen
             if (from!=to || reformat || (crossing && wantRaw && !inVideo)) {
                 if (clip) {
                     if (!bridge || clipSpec!=VideoSpec()) return@post
@@ -1255,17 +1280,19 @@ class CameraEngine(
         val live=liveMode.takeIf { !inVideo && optionalControls && !night && !native }
         if (inVideo || live!=null) {
             val selected=if(inVideo) stabilization else checkNotNull(live).hardware(features.stabilizers)
-            if (Stabilizer.EIS in features.stabilizers) {
+            val electronic=selected==Stabilizer.EIS || selected==Stabilizer.SUPER
+            if (Stabilizer.EIS in features.stabilizers || features.previewEis) {
                 val eis = when {
-                    selected!=Stabilizer.EIS -> Q.CONTROL_VIDEO_STABILIZATION_MODE_OFF
-                    android.os.Build.VERSION.SDK_INT>=33 && features.previewEis ->
+                    !electronic -> Q.CONTROL_VIDEO_STABILIZATION_MODE_OFF
+                    android.os.Build.VERSION.SDK_INT>=33 && features.previewEis &&
+                        (selected==Stabilizer.SUPER || !inVideo) ->
                         Q.CONTROL_VIDEO_STABILIZATION_MODE_PREVIEW_STABILIZATION
                     else -> Q.CONTROL_VIDEO_STABILIZATION_MODE_ON
                 }
                 b.set(Q.CONTROL_VIDEO_STABILIZATION_MODE,eis)
             }
             // Leave optical control to the HAL during EIS. Do not force two control loops.
-            if (Stabilizer.OIS in features.stabilizers && selected!=Stabilizer.EIS)
+            if (Stabilizer.OIS in features.stabilizers && !electronic)
                 b.set(Q.LENS_OPTICAL_STABILIZATION_MODE,if (selected == Stabilizer.OIS)
                     Q.LENS_OPTICAL_STABILIZATION_MODE_ON else Q.LENS_OPTICAL_STABILIZATION_MODE_OFF)
         } else if (night && Stabilizer.OIS in features.stabilizers && optionalControls)
@@ -1346,20 +1373,26 @@ class CameraEngine(
     }
 
     private fun trackStabilizer(result: TotalCaptureResult) {
+        val member=current?.physical ?: result[T.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID]
+        val physical=if(android.os.Build.VERSION.SDK_INT>=31 && member!=null)
+            result.physicalCameraTotalResults?.get(member) else null
         val eis=result[T.CONTROL_VIDEO_STABILIZATION_MODE]
-        val ois=result[T.LENS_OPTICAL_STABILIZATION_MODE]
+        val ois=physical?.get(T.LENS_OPTICAL_STABILIZATION_MODE) ?: result[T.LENS_OPTICAL_STABILIZATION_MODE]
+        val optical=ois?.let { it==T.LENS_OPTICAL_STABILIZATION_MODE_ON }
         val actual=when {
+            android.os.Build.VERSION.SDK_INT>=33 && eis==T.CONTROL_VIDEO_STABILIZATION_MODE_PREVIEW_STABILIZATION -> "Super"
             eis!=null && eis>0 -> "EIS"
             ois==T.LENS_OPTICAL_STABILIZATION_MODE_ON -> "OIS"
             eis==null && ois==null -> "tidak dilaporkan"
             else -> "OFF"
         }
-        if (actual!=reportedStabilizer) {
+        if (actual!=reportedStabilizer || optical!=oisActive) {
+            oisActive=optical
             reportedStabilizer=actual
             if (info.ready) publishLens(true)
         }
         val off=when (stabilization) {
-            Stabilizer.EIS -> eis==T.CONTROL_VIDEO_STABILIZATION_MODE_OFF
+            Stabilizer.EIS, Stabilizer.SUPER -> eis==T.CONTROL_VIDEO_STABILIZATION_MODE_OFF
             Stabilizer.OIS -> ois==T.LENS_OPTICAL_STABILIZATION_MODE_OFF
             Stabilizer.OFF -> false
         }

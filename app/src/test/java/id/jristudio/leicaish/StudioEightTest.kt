@@ -16,9 +16,9 @@ class StudioEightTest {
     }
     @Test fun keepChoiceOnMain() {
         val wish=VideoSpec(Quality.UHD,60)
-        assertNull(StreamPolicy.choose(listOf(VideoSpec()),wish,false))
-        assertEquals(VideoSpec(),StreamPolicy.choose(listOf(VideoSpec()),wish,true))
-        assertEquals(wish,StreamPolicy.choose(listOf(VideoSpec(),wish),wish,false))
+        assertNull(StreamPolicy.choose(listOf(VideoSpec()),wish))
+        assertNull(StreamPolicy.choose(listOf(VideoSpec(Quality.FHD,60)),wish))
+        assertEquals(wish,StreamPolicy.choose(listOf(VideoSpec(),wish),wish))
     }
     @Test fun dimBoostRejectsTransients() {
         val b=DimBoost()

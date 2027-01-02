@@ -32,8 +32,16 @@ class PreviewEngine(
     private val work = Handler(thread.looper)
     private val density = app.resources.displayMetrics.density
     @Volatile var scene = Scene()
-    @Volatile var top = FloatArray(4)
-    @Volatile var zoom = FloatArray(4)
+    @Volatile var quickBounds = FloatArray(4)
+    @Volatile var flipBounds = FloatArray(4)
+    private val top=FloatArray(4)
+    private val zoom=FloatArray(4)
+    private fun toPreview(rect:FloatArray,out:FloatArray,origin:Span) {
+        out[0]=rect[0]-origin.x
+        out[1]=rect[1]-origin.y
+        out[2]=rect[2]
+        out[3]=rect[3]
+    }
     @Volatile var arc = FloatArray(4)
     @Volatile var meter = Meter()
     @Volatile var meterVideo=false
@@ -190,8 +198,16 @@ class PreviewEngine(
             finally { detached.countDown() }
         }) detached.await(400,TimeUnit.MILLISECONDS)
     }
-    fun configure(input: Geometry) {
-        work.post { dropLive(); feed = input; framing = null; lastAxes = -1; lastTextureTime=Long.MIN_VALUE }
+    private var videoOutput:VideoSpec?=null
+    fun configure(input: Geometry, video:VideoSpec?=null) {
+        work.post {
+            dropLive()
+            feed=input
+            videoOutput=video
+            framing=null
+            lastAxes=-1
+            lastTextureTime=Long.MIN_VALUE
+        }
     }
 
     fun attachPanel(st: SurfaceTexture) {
@@ -308,7 +324,10 @@ class PreviewEngine(
 
     private fun renderGrade(w:Int,h:Int,t:Grade):Fbo {
         val renderer=vk
-        if(renderer!=null && t.lut!=LutKind.IMPORTED) {
+        // The v0.8 native binary embeds its shader. Keep this look on the
+        // updated single-pass OES shader until the native library is rebuilt.
+        val vibrant=t.look==Look.VIVID && !t.bypass && !t.flat
+        if(renderer!=null && t.lut!=LutKind.IMPORTED && !vibrant) {
             if(frame!==renderer.output) closeFrame()
             try {
                 val result=renderer.draw(w,h,source,matrix,inverseAxes,gradeMatrix,t)
@@ -327,6 +346,7 @@ class PreviewEngine(
         }
         backend=when {
             renderer!=null && t.lut==LutKind.IMPORTED -> "OpenGL ES 3.0 · LUT 3D"
+            renderer!=null && vibrant -> "OpenGL ES 3.0 · Leica Vibrant"
             vkNotice.isEmpty() -> glName
             else -> glName+vkNotice
         }
@@ -366,7 +386,9 @@ class PreviewEngine(
             lastMirror=s.mirror
             framing = plan
             gradeMatrix = plan.matrix(plan.previewSpan)
-            outputSize = plan.preview.cropped(plan.previewSpan)
+            // The matrix already crops the source to the viewfinder. Resolve
+            // 1080p on that pass so a padded camera stream never reaches the codec.
+            outputSize = StreamPolicy.gradeSize(plan.preview.cropped(plan.previewSpan),videoOutput,s.aspect<1f)
             lastAspect = s.aspect
             lastRotation = s.display
         }
@@ -427,17 +449,20 @@ class PreviewEngine(
             return
         }
         glass.drift=lastDrift
-        glass.prepare(target,s,density,width,height,panel != null || arc[2] > 0f || zoom[2] > 0f || top[2] > 0f,
-            compact=movie!=null && panel==null && arc[2]<=0f)
+        val layoutSheet=sheetRect
+        val origin=previewOrigin
+        val dial=arc
+        toPreview(quickBounds,top,origin)
+        toPreview(flipBounds,zoom,origin)
+        glass.prepare(target,s,density,width,height,top,zoom,dial,if(panel!=null) layoutSheet else null,origin)
         val light = shine
-        glass.compose(target,s,previous,fade,zoomScale,width,height,density,top,zoom,arc,light)
+        glass.compose(target,s,previous,fade,zoomScale,width,height,density,top,zoom,dial,light)
         if (!egl.swap(window)) { egl.destroy(window); display = null }
-        val layoutSheet = sheetRect
         panel?.let { second ->
             if (layoutSheet.width>1 && layoutSheet.height>1) {
                 runCatching {
                     egl.current(second)
-                    glass.compose(target,s,previous,fade,zoomScale,width,height,density,top,zoom,arc,light,layoutSheet,previewOrigin)
+                    glass.compose(target,s,previous,fade,zoomScale,width,height,density,top,zoom,dial,light,layoutSheet,origin)
                     check(egl.swap(second))
                 }.onFailure {
                     Log.w("GlassGL","Panel dilepas",it)
@@ -549,9 +574,9 @@ class PreviewEngine(
 
             }.onFailure {
                 Log.w("GlassGL","encoder",it)
-                win?.let { target -> egl.destroy(target) }
-                surface?.release()
-                writer?.release()
+                runCatching { win?.let { target -> egl.destroy(target) } }
+                runCatching { surface?.release() }
+                runCatching { writer?.release() }
                 temp?.delete()
                 movie = null
                 if (hevc && spec in id.jristudio.leicaish.camera.Encoders.avc) {
@@ -559,7 +584,7 @@ class PreviewEngine(
                     record(rotation,audio,started,done,spec,false,slow,gps,onRejected)
                     return@post
                 }
-                if (!audio) onRejected(spec)
+                if (!audio || spec.fps==60) onRejected(spec)
                 done(null)
             }
         }

@@ -180,7 +180,7 @@ internal fun SettingsPage(kit:Kit,audio:()->Unit,selection:MutableIntState,open:
                             Group {
                                 Setting("Liquid Glass",value=p.glass.finish.label) { open(Panel.GLASS) }
                                 Setting("Camera Info / Debug","Lensa, sensor dan laporan perekaman") {open(Panel.DEBUG)}
-                                Setting("Periksa pembaruan","Versi saat ini 0.8.0",value="GitHub") {
+                                Setting("Periksa pembaruan","Versi saat ini 0.9.0",value="GitHub") {
                                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/Jriiez/Leica-ish/releases/latest"))) }
                                         .onFailure {kit.message("Peramban tidak tersedia")}
                                 }
@@ -192,7 +192,7 @@ internal fun SettingsPage(kit:Kit,audio:()->Unit,selection:MutableIntState,open:
                             }
                             Group {
                                 if(kit.mode.video && caps.stabilizers.size>1) {
-                                    Choice("Stabilisasi",caps.stabilizers.map {if(it==Stabilizer.OFF) "Mati" else it.name},
+                                    Choice("Stabilisasi",caps.stabilizers.map { it.label },
                                         caps.stabilizers.indexOf(info.stabilizer)) {kit.camera.stabilize(caps.stabilizers[it])}
                                 }
                                 Tracking(true)

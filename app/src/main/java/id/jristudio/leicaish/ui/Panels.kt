@@ -48,6 +48,9 @@ internal fun Panels(kit: Kit, target: Panel?, fromGrid: Boolean, audio: ()->Unit
             val rowH=(maxWidth*.202f).coerceIn(71.dp,83.dp)
             val corner=if(kit.prefs.glass.ui==CameraUi.IOS26) 27f else if(panel==Panel.QUICK || panel==Panel.FORMAT) 43f else 34f
             val shape=RoundedCornerShape(corner.dp)
+            val glass=kit.power.effective(kit.prefs.glass)
+            val translucent=glass.finish!=Finish.MATTE
+            val useBackdrop=translucent && android.os.Build.VERSION.SDK_INT>=31
             Box(Modifier.matchParentSize().pointerInput(Unit) {
                 detectTapGestures { dismiss.value() }
             }.semantics { contentDescription="Tutup panel";onClick { dismiss.value();true } })
@@ -56,8 +59,7 @@ internal fun Panels(kit: Kit, target: Panel?, fromGrid: Boolean, audio: ()->Unit
                     verticalAlignment=Alignment.CenterVertically) {
                     Text(if(edit) "Selesai" else if(more) "Ringkas" else "Lainnya",color=if(edit) Gold else Color.White,
                         fontWeight=FontWeight.Bold,fontSize=11.sp,
-                        modifier=Modifier.clip(CircleShape).background(Color.Black.copy(.53f))
-                            .border(1.dp,Hairline,CircleShape).clickable { if(edit) edit=false else more=!more }
+                        modifier=Modifier.glassButton(edit).clickable { if(edit) edit=false else more=!more }
                             .padding(horizontal=12.dp,vertical=6.dp))
                     if(more && !edit) TextButton(onClick={edit=true}) { Text("Ubah") }
                     if(edit) {
@@ -74,8 +76,9 @@ internal fun Panels(kit: Kit, target: Panel?, fromGrid: Boolean, audio: ()->Unit
                 .animateEnterExit(enter=slideInVertically(spring(Spring.DampingRatioLowBouncy,Spring.StiffnessMediumLow)) { it/2 },
                     exit=slideOutVertically(spring(.83f,520f)) { it/3 })
                 .offset { IntOffset(0,drag.toInt()) }
-                .clip(shape).background(Color(0xff0a0a0c))
-                .border(1.dp,Color.White.copy(.14f),shape)
+                .then(if(translucent) Modifier.glassEdge(shape,panel=true)
+                       else Modifier.clip(shape).border(1.dp,Hairline,shape))
+                .background(if(translucent) GlassInk.copy(.32f+.13f*glass.tint.coerceIn(0f,1f)) else GlassInk)
                 .pointerInput(panel) {
                     detectVerticalDragGestures(onDragCancel={ drag=0f },onDragEnd={
                         if (drag>48.dp.toPx()) dismiss.value()
@@ -84,11 +87,10 @@ internal fun Panels(kit: Kit, target: Panel?, fromGrid: Boolean, audio: ()->Unit
                         if (drag>0f || dy>0f) { change.consume();drag=(drag+dy).coerceAtLeast(0f) }
                     }
                 }) {
-                if (kit.power.effective(kit.prefs.glass).finish!=Finish.MATTE) {
-                    LiveGlass(kit,Modifier.matchParentSize(),corner)
-                    Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(
-                        Color(0x0b09070c),Color(0x2b08050a),Color(0x49030304)))))
-                }
+                // TextureView replaces the placeholder with an already tinted
+                // backdrop. Keep labels and controls above the refraction pass.
+                if (useBackdrop) LiveGlass(kit,Modifier.matchParentSize(),corner)
+                if (translucent) Box(Modifier.matchParentSize().glassSheen())
                 CompositionLocalProvider(LocalContentColor provides Color.White) {
                     key(panel) {
                         if(panel==Panel.QUICK && !more) CompactGrid(kit,open,close)
@@ -98,7 +100,7 @@ internal fun Panels(kit: Kit, target: Panel?, fromGrid: Boolean, audio: ()->Unit
                                 Box(Modifier.align(Alignment.CenterStart).size(42.dp).clip(CircleShape)
                                     .semantics { contentDescription=if(fromGrid) "Kembali" else "Tutup" }
                                     .clickable { back() },contentAlignment=Alignment.Center) {
-                                    Box(Modifier.size(29.dp).background(Color.White.copy(.075f),CircleShape),
+                                    Box(Modifier.size(33.dp).glassButton(),
                                         contentAlignment=Alignment.Center) {
                                         Glyph(if(fromGrid) Symbol.BACK else Symbol.CLOSE,
                                             Color.White,Modifier.size(15.dp))
@@ -118,6 +120,7 @@ internal fun Panels(kit: Kit, target: Panel?, fromGrid: Boolean, audio: ()->Unit
                                 if(panel==Panel.LIVE) LivePanel(kit)
                                 else if(panel==Panel.WATERMARK) WatermarkPanel(kit)
                                 else if(panel==Panel.FORMAT) FormatPanel(kit)
+                                else if(panel==Panel.STABILIZATION) StabilizationPanel(kit)
                                 else TunerBody(kit,panel,audio,open,close)
                             }
                         }
@@ -165,7 +168,7 @@ private fun QuickGrid(kit: Kit, edit: Boolean, rowH: Dp, open: (Panel)->Unit, cl
                 kit.message(if (pref.assist) "Panduan komposisi mati" else "Panduan kontras lokal aktif")
                 close()
             }
-            Quick.STABILIZE -> kit.cycleStabilization()
+            Quick.STABILIZE -> open(Panel.STABILIZATION)
             Quick.ABOUT -> open(Panel.ABOUT)
         }
     }
@@ -191,6 +194,7 @@ private fun QuickGrid(kit: Kit, edit: Boolean, rowH: Dp, open: (Panel)->Unit, cl
                         Quick.FILTER -> pref.grade.look!=Look.AUTHENTIC
                         Quick.MARK -> pref.watermark
                         Quick.TOOLS -> pref.histogram || pref.peaking || pref.zebras
+                        Quick.RATIO -> if(video) (info.format ?: pref.video).gate==Gate.FULL else pref.frame!=Frame.STANDARD
                         Quick.SETTINGS -> true
                         Quick.FULL -> info.fullRes
                         Quick.COMPOSE -> pref.assist
@@ -201,9 +205,7 @@ private fun QuickGrid(kit: Kit, edit: Boolean, rowH: Dp, open: (Panel)->Unit, cl
                     Column(Modifier.weight(1f).fillMaxHeight().alpha(if(enabled) 1f else .32f)
                         .clip(RoundedCornerShape(18.dp)).clickable(enabled,role=Role.Button) {choose(q)},
                         verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally) {
-                        Box(Modifier.size(rowH*.626f).clip(CircleShape)
-                            .background(if(active) Gold.copy(.05f) else Color.Black.copy(.30f))
-                            .border(1.1.dp,if(active) Gold.copy(.48f) else Color.White.copy(.12f),CircleShape),
+                        Box(Modifier.size(rowH*.626f).glassButton(active),
                             contentAlignment=Alignment.Center) {
                             @Composable fun icon(s: Symbol, off: Boolean=false) {
                                 Glyph(s,color,Modifier.size(21.dp),off)
@@ -254,8 +256,7 @@ private fun CompactGrid(kit:Kit,open:(Panel)->Unit,close:()->Unit) {
             Column(Modifier.weight(1f).alpha(if(enabled) 1f else .43f)
                 .clip(RoundedCornerShape(20.dp)).clickable(enabled,role=Role.Button,onClick=tap).padding(vertical=10.dp),
                 horizontalAlignment=Alignment.CenterHorizontally) {
-                Box(Modifier.size(diameter).background(Color.Black.copy(.46f),CircleShape)
-                    .border(.65.dp,Color.White.copy(.065f),CircleShape),contentAlignment=Alignment.Center) {
+                Box(Modifier.size(diameter).glassButton(active),contentAlignment=Alignment.Center) {
                     when {
                         name=="FORMAT" -> VideoBadge(info.format ?: kit.prefs.video)
                         name=="ASPEK" -> Badge(kit.ratioLabel(),ink,true)
@@ -263,7 +264,8 @@ private fun CompactGrid(kit:Kit,open:(Panel)->Unit,close:()->Unit) {
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                Text(name,fontSize=11.sp,letterSpacing=.75.sp,lineHeight=15.sp,color=ink,maxLines=1)
+                Text(name,fontSize=if(name.length>9) 10.sp else 11.sp,letterSpacing=if(name.length>9) .25.sp else .75.sp,
+                    lineHeight=15.sp,color=ink,maxLines=2,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=12.dp)
@@ -271,19 +273,24 @@ private fun CompactGrid(kit:Kit,open:(Panel)->Unit,close:()->Unit) {
             Box(Modifier.fillMaxWidth().height(42.dp),contentAlignment=Alignment.Center) {
                 Box(Modifier.size(36.dp,4.dp).background(Color.White.copy(.46f),CircleShape))
                 if(video) IconButton(onClick={open(Panel.CAMERA)},modifier=Modifier.align(Alignment.CenterEnd)
-                    .semantics {contentDescription="Setelan kamera"}) { Glyph(Symbol.GEAR,Color.White,Modifier.size(20.dp)) }
+                    .semantics {contentDescription="Setelan kamera"}) {
+                    Box(Modifier.size(33.dp).glassButton(true),contentAlignment=Alignment.Center) {
+                        Glyph(Symbol.GEAR,Gold,Modifier.size(19.dp))
+                    }
+                }
             }
             Row(Modifier.fillMaxWidth()) {
                 Tile("KILAT",Symbol.FLASH,kit.flash!=Flash.OFF,info.flash,kit.flash==Flash.OFF,kit::cycleFlash)
                 if(video) {
                     Tile("EKSPOSUR",Symbol.PLUS,info.ev!=0f) {open(Panel.EV)}
-                    if(info.capabilities.stabilizers.size>1) Tile("AKSI",Symbol.ACTION,info.stabilizer!=Stabilizer.OFF,info.capabilities.stabilizers.size>1,
-                        info.stabilizer==Stabilizer.OFF,kit::cycleStabilization)
+                    if(info.capabilities.stabilizers.size>1)
+                        Tile("STABILISASI",Symbol.STABLE,info.stabilizer!=Stabilizer.OFF,
+                            slash=info.stabilizer==Stabilizer.OFF) {open(Panel.STABILIZATION)}
                 } else {
                     Tile("LIVE",Symbol.MOTION,kit.motion,kit.mode!=Mode.NIGHT && kit.encode && !info.fullRes,!kit.motion) {
                         open(Panel.LIVE)
                     }
-                    Tile("ASPEK",null,enabled=!info.fullRes && kit.mode!=Mode.XPAN) {open(Panel.RATIO)}
+                    Tile("ASPEK",null,active=kit.prefs.frame!=Frame.STANDARD,enabled=!info.fullRes && kit.mode!=Mode.XPAN) {open(Panel.RATIO)}
                 }
             }
             if(video) Row(Modifier.fillMaxWidth()) {

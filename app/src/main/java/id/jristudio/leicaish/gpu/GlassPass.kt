@@ -1,6 +1,7 @@
 package id.jristudio.leicaish.gpu
 
 import android.content.Context
+import android.graphics.RectF
 import android.opengl.GLES30.*
 import id.jristudio.leicaish.R
 import id.jristudio.leicaish.model.*
@@ -14,11 +15,30 @@ internal class GlassPass(app: Context) : Closeable {
     private var pong: Fbo? = null
     private var blurTex = 0
 
-    fun prepare(frame: Fbo, scene: Scene, density: Float, w: Int, h: Int, visible: Boolean, compact: Boolean = false) {
+    private val region=RectF()
+    private fun include(rect:FloatArray,w:Int,h:Int) {
+        if(rect[2]<=0f) return
+        val x=rect[0]-rect[2]*.5f
+        val y=rect[1]-rect[3]*.5f
+        if(x<w && y<h && x+rect[2]>0f && y+rect[3]>0f) region.union(x,y,x+rect[2],y+rect[3])
+    }
+
+    fun prepare(frame:Fbo,scene:Scene,density:Float,w:Int,h:Int,quick:FloatArray,flip:FloatArray,
+                dial:FloatArray,panel:SheetRect?,origin:Span) {
         val g = scene.glass
         blurTex = frame.tex
-        if (!visible || g.finish == Finish.MATTE || g.blur <= .001f) return
-        val divisor = if (compact) 9 else if (scene.economical) 6 else 4
+        if (android.os.Build.VERSION.SDK_INT<31 || g.finish == Finish.MATTE || g.blur <= .001f) return
+        region.setEmpty()
+        include(quick,w,h)
+        include(flip,w,h)
+        if (dial[2]>0f) region.union(0f,dial[1]-dial[2],w.toFloat(),dial[3])
+        if (panel!=null) {
+            val x=panel.x-origin.x
+            val y=panel.y-origin.y
+            region.union(x,y,x+panel.width,y+panel.height)
+        }
+        if (!region.intersect(0f,0f,w.toFloat(),h.toFloat())) return
+        val divisor = if (scene.economical) 6 else maxOf(4,(density*1.65f).toInt())
         val width = (minOf(w,frame.width)/divisor).coerceAtLeast(1)
         val height = (minOf(h,frame.height)/divisor).coerceAtLeast(1)
         if (ping?.width != width || ping?.height != height) {
@@ -28,8 +48,10 @@ internal class GlassPass(app: Context) : Closeable {
         }
         val a = checkNotNull(ping)
         val b = checkNotNull(pong)
-        val liquid=g.finish==Finish.LIQUID
-        val radius=if (liquid) density*(1.05f+g.blur*4.0f) else density*(1.1f+g.blur*5.5f)
+        // One downsample + separable Gaussian for the entire frame, shared by
+        // every control. The 25-tap footprint extends 12 steps in either direction.
+        val strength=g.blur.coerceIn(0f,1f)
+        val radius=density*(24f+12f*strength)/12f
         kernel.use()
         fun pass(src: Int, dst: Fbo, x: Float, y: Float, down: Boolean) {
             dst.bind()
@@ -38,15 +60,23 @@ internal class GlassPass(app: Context) : Closeable {
             kernel.flag("downsample",down)
             kernel.draw()
         }
-        pass(frame.tex,a,.25f/width,.25f/height,true)
-        pass(a.tex,b,radius/w,0f,false)
-        pass(b.tex,a,0f,radius/h,false)
-        // Two narrower passes suppress the banding caused by widely spaced taps.
-        if (liquid && !compact && !scene.economical && g.blur>.35f) {
-            pass(a.tex,b,radius*.64f/w,0f,false)
-            pass(b.tex,a,0f,radius*.64f/h,false)
+        // Expand the visible bounds for all filter taps, linear interpolation
+        // and edge refraction. Scissor uses the bottom-left GL origin.
+        val pad=12f*radius+4f
+        val left=((region.left-pad)*width/w).toInt()-2
+        val right=((region.right+pad)*width/w).toInt()+3
+        val bottom=((h-region.bottom-pad)*height/h).toInt()-2
+        val top=((h-region.top+pad)*height/h).toInt()+3
+        glEnable(GL_SCISSOR_TEST)
+        try {
+            glScissor(left,bottom,right-left,top-bottom)
+            pass(frame.tex,a,.25f/width,.25f/height,true)
+            pass(a.tex,b,radius/w,0f,false)
+            pass(b.tex,a,0f,radius/h,false)
+            blurTex=a.tex
+        } finally {
+            glDisable(GL_SCISSOR_TEST)
         }
-        blurTex = a.tex
     }
     var drift=0f
     fun compose(target: Fbo, scene: Scene, old: Fbo?, fade: Float, scale: Float,

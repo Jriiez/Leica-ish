@@ -99,7 +99,7 @@ internal fun FormatPanel(kit: Kit, settings:Boolean=false) {
         }
         val can4=available.any {it.quality==Quality.UHD}
         val fast=fmt?.copy(fps=60) in available
-        Text("HW  ·  8K ${answer(caps.camera8k)}   ·   4K ${answer(can4)}   ·   60fps ${answer(fast)}",
+        Text("8K ${answer(caps.camera8k)}   ·   4K ${answer(can4)}   ·   Target 60 fps ${answer(fast)}",
             Modifier.fillMaxWidth().padding(top=5.dp),fontSize=10.sp,lineHeight=15.sp,color=Ash,textAlign=TextAlign.Center)
         Text(fmt?.title ?: "Rekaman tidak tersedia",Modifier.fillMaxWidth().padding(bottom=7.dp),
             fontSize=10.sp,lineHeight=14.sp,color=Color.White.copy(.86f),textAlign=TextAlign.Center)

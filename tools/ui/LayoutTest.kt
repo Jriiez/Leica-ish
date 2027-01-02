@@ -162,13 +162,39 @@ class LayoutTest {
             Assert.assertEquals(Mode.VIDEO,kit.mode)
             save("v8-video")
             hit("Kontrol cepat")
-            label("AKSI").assertIsDisplayed()
-            save("v8-quick-video")
+            label("STABILISASI").assertIsDisplayed()
+            press("STABILISASI")
+            label("EIS Standar").assertDoesNotExist()
+            label("Super").assertDoesNotExist()
+            label("OIS").assertIsDisplayed()
+            fun result(lens:LensInfo)=compose.runOnIdle {
+                val field=Kit::class.java.getDeclaredField("info\$delegate")
+                field.isAccessible=true
+                (field.get(kit) as androidx.compose.runtime.MutableState<LensInfo>).value=lens
+            }
+            val full=data.copy(capabilities=data.capabilities.copy(stabilizers=Stabilizer.entries.toList(),previewEis=true))
+            result(full)
+            label("EIS Standar").assertIsDisplayed()
+            label("Super").assertIsDisplayed()
+            label("OIS: Belum dilaporkan").assertIsDisplayed()
+            result(full.copy(oisActive=true))
+            label("OIS: Aktif").assertIsDisplayed()
+            save("v9-stabilization")
+            hit("Kembali")
+            result(data.copy(capabilities=data.capabilities.copy(stabilizers=listOf(Stabilizer.OFF))))
+            label("STABILISASI").assertDoesNotExist()
+            result(full.copy(stabilizer=Stabilizer.EIS))
+            save("v9-quick-video")
             press("FORMAT")
             label("LAJU BINGKAI").assertIsDisplayed()
+            press("60")
+            Assert.assertEquals(60,kit.prefs.video.fps)
+            result(full.copy(format=kit.prefs.video,sensorRate=29.5f))
+            label("• 60").assertIsSelected()
             save("v8-format")
             press("4K")
             Assert.assertEquals(Quality.UHD,kit.prefs.video.quality)
+            Assert.assertEquals(60,kit.prefs.video.fps)
             press("Lanjutan")
             press("FAKE LOG")
             Assert.assertTrue(kit.prefs.flat)
@@ -266,6 +292,31 @@ class LayoutTest {
             save("v8-land-dial")
         } finally { kit.camera.destroy() }
     }
+    @Test @Config(sdk=[30],qualifiers="w320dp-h680dp-xhdpi") fun translucentAndroid11() {
+        val kit=Kit(ApplicationProvider.getApplicationContext())
+        kit.encode=true
+        val data=LensInfo(ready=true,format=VideoSpec(),
+            capabilities=Features(videos=Formats.candidates,stabilizers=listOf(Stabilizer.OFF,Stabilizer.EIS)))
+        Kit::class.java.getDeclaredField("info\$delegate").apply {
+            isAccessible=true
+            (get(kit) as androidx.compose.runtime.MutableState<LensInfo>).value=data
+        }
+        kit.select(Mode.VIDEO)
+        try {
+            compose.setContent {
+                MaterialTheme(colorScheme=darkColorScheme(primary=Gold)) {
+                    CameraScreen(kit) {}
+                }
+            }
+            compose.onNodeWithContentDescription("Kontrol cepat").performClick()
+            compose.onNodeWithText("STABILISASI").assertIsDisplayed().performClick()
+            compose.onNodeWithText("EIS Standar").assertIsDisplayed()
+            compose.onNodeWithText("Super").assertDoesNotExist()
+            compose.onNodeWithText("OIS: Belum dilaporkan").assertDoesNotExist()
+            save("v9-api30")
+        } finally { kit.camera.destroy() }
+    }
+
     @Test fun identity() {
         val activity=compose.activity
         val icon=activity.getDrawable(R.mipmap.ic_launcher)

@@ -76,7 +76,7 @@ internal fun CameraInfo(kit: Kit, initial: Boolean = false) {
             delay(350)
         }
     }
-    val report = "Leica-ish 0.8.0 · Camera2\nBackend: $backend\n${info.route}\n$transform\n${info.diagnostic}"
+    val report = "Leica-ish 0.9.0 · Camera2\nBackend: $backend\n${info.route}\n$transform\n${info.diagnostic}"
     Column(Modifier.fillMaxWidth().padding(vertical=10.dp)
         .background(Color(0x4c101114),RoundedCornerShape(18.dp))
         .border(1.dp,Color.White.copy(.18f),RoundedCornerShape(18.dp)).padding(14.dp)) {

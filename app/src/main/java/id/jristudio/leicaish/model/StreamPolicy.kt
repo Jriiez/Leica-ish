@@ -29,13 +29,42 @@ object StreamPolicy {
         privateStream<=0 -> texture
         else -> min(texture,privateStream)
     }
-    fun choose(list:List<VideoSpec>, wish:VideoSpec, ultra:Boolean): VideoSpec? {
-        if (wish in list) return wish
-        if (!ultra && wish.fps==60) return null
-        if (ultra && wish.fps==60 && list.none { it.fps==60 && it.quality>=Quality.FHD })
-            return Formats.fallback(list) ?: Formats.nearest(list,wish)
-        return Formats.nearest(list,wish)
+    // Treat static camera metadata as a ranking hint. Some HALs report 33 ms for
+    // every PRIVATE stream. Only an actual session failure can exhaust the routes.
+    fun attempts60(ae:List<IntRange>, duration:Long, high:List<IntRange>, manual:Boolean, proof:Boolean) =
+        (lockedRoutes(ae,duration,high,manual,proof) + FastRoute.AE).distinct()
+
+    fun choose(list:List<VideoSpec>, wish:VideoSpec): VideoSpec? = when {
+        wish in list -> wish
+        wish.fps == 60 -> null // preview only, preserve the requested rate on every lens
+        else -> Formats.nearest(list,wish)
     }
+
+    // Camera2 feeds an OES texture. MediaRecorder receives a separate EGL surface.
+    // The actual SurfaceTexture sizes take precedence over PRIVATE-only metadata.
+    fun fhdInputs(textures:List<Pixels>, recorder:List<Pixels>):List<Pixels> {
+        val common=recorder.toSet()
+        return textures.distinct().filter {
+            // Keep some alignment tolerance (e.g. 1920x1088). Do not turn a 720p
+            // auxiliary into a native 1080p option. 4:3 is center-cropped by GL.
+            it.w in 1600..4096 && it.h in 900..3072 && it.aspect in 1.25f..2.12f &&
+                (it.w>=1920 && it.h>=1080 || abs(it.aspect-16f/9f)<.04f)
+        }.sortedWith(compareBy<Pixels> {
+            when {
+                it.w==1920 && it.h==1080 && it in common -> 0
+                it in common && abs(it.aspect-16f/9f)<.04f &&
+                    it.w in 1856..1984 && it.h in 1040..1120 -> 1
+                it.w==1920 && it.h==1080 -> 2
+                it in common && it.w<=2560 && it.h<=1536 -> 3
+                else -> 4
+            }
+        }.thenBy { abs(it.w-1920)+abs(it.h-1080)+abs(it.aspect-16f/9f)*540f })
+    }
+
+    fun gradeSize(cropped:Pixels, spec:VideoSpec?, portrait:Boolean):Pixels =
+        if (spec?.quality==Quality.FHD && spec.gate==Gate.WIDE)
+            Pixels(spec.width,spec.height).upright(if(portrait) 90 else 0)
+        else cropped
 
     // The encoder stays 1080p. A 720p-only auxiliary can supply scaled input
     // while the file is running, but is never advertised as native 1080p.

@@ -81,7 +81,8 @@ float clarity(vec3 rgb) {
 #else
     vec2 q=(frameToBuffer*vec4(uv,0.,1.)).xy;
 #endif
-    vec2 dx=dFdx(q)*1.55, dy=dFdy(q)*1.55;
+    float footprint=look==1 ? 2.35 : 1.55;
+    vec2 dx=dFdx(q)*footprint, dy=dFdy(q)*footprint;
     vec3 mean=.25*(texture(source,q+dx).rgb+texture(source,q-dx).rgb+
                     texture(source,q+dy).rgb+texture(source,q-dy).rgb);
     float diff=dot(rgb-mean,bw);
@@ -108,7 +109,7 @@ vec3 grade(vec3 rgb, vec2 p) {
     float skin=smoothstep(.005,.09,c.r-c.g)*smoothstep(.005,.09,c.g-c.b)
                *(1.-smoothstep(.25,.54,c.r-c.b));
     if(look==3) return c;
-    float k=look==2 ? .82 : (look==1 ? .48 : .57);
+    float k=look==2 ? .82 : (look==1 ? .545 : .57);
     if(shadowLift!=0) k*=.61;
     if(videoTone!=0) k-=.035;
     k+=contrast*.34-float(portrait)*.07;
@@ -124,8 +125,22 @@ vec3 grade(vec3 rgb, vec2 p) {
         float sat=look==1 ? 1.045+mid*(.21+.08*hue)*(1.-.86*skin)
                           : .915+.11*hue*(1.-skin)+.045*skin;
         sat*=1.-.09*smoothstep(.72,1.,y)-.045*float(portrait)*skin;
-        float lift=look==1 ? .198 : .092;
-        float lum=film(y+lift*y*(1.-y),k);
+        float lift=look==1 ? .148 : .092;
+        float relief=0.;
+        if(look==1) {
+            // More density in blue and cyan skies, neutral highlights stay neutral.
+            float blue=smoothstep(.025,.27,min(c.b-c.r,(c.b-c.g)*1.8));
+            float protect=smoothstep(.008,.07,c.r-c.g)*smoothstep(.004,.055,c.g-c.b)
+                          *(1.-smoothstep(.32,.57,c.r-c.b));
+            float accent=max(.062*leaf,.047*max(red,gold));
+            sat+=(.103*blue+accent)*(1.-.95*protect)*(1.-smoothstep(.78,.98,y));
+            lift+=.05*protect-.043*blue;
+            k-=.065*protect;
+            // Luma-only, bounded to ~3 code values. Avoid noise in dark skies,
+            // sharpening skin and drawing halos on backlit silhouettes.
+            relief=.265*clarity(rgb)*mid*(1.-.82*protect);
+        }
+        float lum=clamp(film(y+lift*y*(1.-y),k)+relief,0.,1.);
         vec3 chroma=(c-y)*sat*min(1.,(lum+.035)/(y+.035));
         // Compress chroma together at the gamut boundary instead of clipping channels.
         float upper=max(chroma.r,max(chroma.g,chroma.b));

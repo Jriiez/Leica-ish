@@ -28,11 +28,11 @@ class StudioSixTest {
     @Test fun restoreMain() {
         val aux=listOf(VideoSpec(Quality.UHD),fhd)
         for (goal in listOf(uhd60,fhd.copy(fps=60))) {
-            assertEquals(fhd,StreamPolicy.choose(aux,goal,true))
-            assertEquals(goal,StreamPolicy.choose(aux+goal,goal,false))
+            assertNull(StreamPolicy.choose(aux,goal))
+            assertEquals(goal,StreamPolicy.choose(aux+goal,goal))
         }
-        assertEquals(VideoSpec(Quality.HD),StreamPolicy.choose(listOf(VideoSpec(Quality.HD)),uhd60,true))
-        assertNull(StreamPolicy.choose(emptyList(),uhd60,false))
+        assertNull(StreamPolicy.choose(listOf(VideoSpec(Quality.HD)),uhd60))
+        assertNull(StreamPolicy.choose(emptyList(),uhd60))
     }
     @Test fun guardSwitch() {
         assertTrue(StreamPolicy.bridge(fhd,listOf(fhd,uhd60),listOf(fhd),false))

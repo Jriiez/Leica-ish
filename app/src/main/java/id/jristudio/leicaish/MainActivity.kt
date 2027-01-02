@@ -391,7 +391,7 @@ class Kit(private val app: Context) {
         }
         if (value == Mode.NIGHT) motion = false
         flash = Flash.OFF
-        if (value == Mode.CINE && !info.capabilities.videos.isEmpty()) {
+        if (value == Mode.CINE && prefs.video.fps!=60 && info.capabilities.videos.isNotEmpty()) {
             val wish = prefs.video.copy(fps=24,gate=Gate.WIDE)
             Formats.nearest(info.capabilities.videos,wish)?.let { update(prefs.copy(video=it)) }
         }
@@ -403,13 +403,6 @@ class Kit(private val app: Context) {
         if (busy || value !in info.capabilities.videos) return
         update(prefs.copy(video=value))
         if(mode.video) camera.format(value)
-    }
-    fun cycleStabilization() {
-        val values = info.capabilities.stabilizers
-        if (values.size<2 || !mode.video) { message("Stabilisasi video tidak tersedia"); return }
-        val next = values[(values.indexOf(info.stabilizer)+1)%values.size]
-        camera.stabilize(next)
-        message("Stabilisasi · ${next.name}")
     }
     fun toggleHdr() {
         if (mode.video || !info.capabilities.hdr || mode == Mode.NIGHT || info.fullRes) {
@@ -482,10 +475,12 @@ class Kit(private val app: Context) {
     }
     private fun movieSaved(file: File?) {
         main.post {
+            val failedStart60 = !recording && info.format?.fps==60
             recording = false
             if (file == null) {
                 processing = false
-                message("Klip gagal. Periksa encoder, durasi, ruang kosong, atau mikrofon.")
+                message(if(failedStart60) "Gagal mulai 60 fps. Coba lagi atau pilih format lain."
+                        else "Klip gagal. Periksa encoder, durasi, ruang kosong, atau mikrofon.")
             } else {
                 processing = true
                 writer.video(file,markers.toList()) { main.post { processing = false } }

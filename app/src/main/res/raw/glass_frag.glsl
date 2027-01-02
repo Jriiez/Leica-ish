@@ -46,6 +46,15 @@ vec3 diffuse(vec3 point) {
     return c*point.z;
 }
 
+// Applied to the backdrop only. The panel is composed into an opaque
+// TextureView, so tint must be mixed here exactly once, before Compose text.
+vec3 softGlass(vec3 haze) {
+    float vibrancy=finish==1 ? 1.15 : 1.22;
+    vec3 vivid=mix(vec3(lum(haze)),haze,vibrancy);
+    float alpha=mix(.32,.45,glassTint);
+    return mix(clamp(vivid,0.,1.),vec3(20.,20.,22.)/255.,alpha);
+}
+
 vec3 surface(vec3 base, vec2 px, vec4 box, float radius) {
     if (box.w <= 1. || radius <= 0.) return base;
     vec2 p = px - box.xy;
@@ -63,8 +72,8 @@ vec3 surface(vec3 base, vec2 px, vec4 box, float radius) {
     vec3 haze = diffuse(pos);
     bool panel = sheet != 0;
     if (finish == 1) {
-        vec3 plain = haze*(panel ? .32 : .55) + vec3(.036,.040,.053);
-        plain=mix(plain*1.15,plain*.60+vec3(.02,.027,.046),glassTint);
+        vec3 plain=softGlass(haze);
+        if (panel) return plain;
         return mix(plain,vec3(.85),border*.30);
     }
 
@@ -74,7 +83,7 @@ vec3 surface(vec3 base, vec2 px, vec4 box, float radius) {
     vec2 n = v/max(length(v),.001);
     if (band > .0 && bend > .001) {
         float curved = band*(.34+.66*sqrt(max(0.,1.-t*t)));
-        float displacement = bend*curved*min(radius*.56,14.*density);
+        float displacement = bend*curved*min(radius*.56,3.6);
         vec2 refracted = px-n*displacement;
         vec3 lensUV = cameraAt(refracted);
         vec3 focused = focusAt(lensUV);
@@ -84,7 +93,7 @@ vec3 surface(vec3 base, vec2 px, vec4 box, float radius) {
             focused.r = focusAt(cameraAt(refracted+n*split)).r;
             focused.b = focusAt(cameraAt(refracted-n*split)).b;
         }
-        vec3 lens = mix(diffuse(lensUV),focused,.55);
+        vec3 lens = mix(diffuse(lensUV),focused,panel ? .14 : .55);
         haze = mix(haze,lens,band*bend);
     }
 
@@ -98,11 +107,9 @@ vec3 surface(vec3 base, vec2 px, vec4 box, float radius) {
     vec3 accent = edge == 2 ? vec3(1.,.46,.38) :
                   edge == 1 ? vec3(1.,.87,.71) : vec3(.87,.95,1.);
     vec3 lightColor = mix(accent,vec3(1.),smoothstep(.35,.87,intensity));
-    // Adaptasi kontras menjaga ikon putih tetap terbaca di atas sorotan.
-    float bright=smoothstep(.12,.9,lum(haze));
-    float transmission = panel ? mix(.53,.31,bright) : mix(.73,.42,bright);
-    vec3 tint=mix(vec3(.065,.069,.083),vec3(.025,.032,.046),bright);
-    vec3 c=haze*transmission*mix(1.22,.68,glassTint)+tint+vec3(.01,.016,.034)*glassTint;
+    vec3 c=softGlass(haze);
+    // Compose owns sheet borders and the static sheen, including on API 30.
+    if (panel) return clamp(c+lightColor*rim*band*.105*intensity,0.,1.);
     float topLight=smoothstep(.08,.96,-n.y);
     float crown=pow(max(0.,dot(n,light)),8.);
     float ribbon=exp(-pow(abs(inward/density-1.65)/1.35,2.));
@@ -115,7 +122,6 @@ vec3 surface(vec3 base, vec2 px, vec4 box, float radius) {
     c *= 1.-shadow*(.27-.13*incident);
     float glow = exp(-inward/(3.8*density));
     float sheen = .040+.044*(.5-.5*local.y)+.061*sweep;
-    if (panel) sheen *= .56;
     vec3 spec = lightColor*(border*(.115+.89*intensity)+glow*(.055+.14*lobes));
     spec += accent*sheen;
     return clamp(c+spec*rim,0.,1.);

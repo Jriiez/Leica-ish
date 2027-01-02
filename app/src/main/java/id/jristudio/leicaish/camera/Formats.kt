@@ -7,6 +7,8 @@ import android.hardware.camera2.CaptureRequest as Q
 import android.media.MediaCodecInfo
 import android.media.MediaCodecList
 import android.media.MediaFormat
+import android.media.MediaRecorder
+import android.util.Size
 import android.os.Build
 import id.jristudio.leicaish.model.*
 
@@ -29,8 +31,12 @@ internal object Encoders {
         return Formats.candidates.mapNotNull { v ->
             val rates=caps.mapNotNull { codec -> runCatching {
                 val video=codec.videoCapabilities ?: return@runCatching null
-                if (!video.areSizeAndRateSupported(v.width,v.height,v.fps.toDouble())) null
-                else video.bitrateRange.clamp(v.bitrate).takeIf { it>=v.bitrate/3 }
+                // MediaTek and Qualcomm may understate the maximum rate. The
+                // recorder's prepare/start is the definitive check for 60 fps.
+                val fits=if(v.fps==60 || v.quality==Quality.FHD && v.gate==Gate.WIDE && v.fps==30)
+                    video.isSizeSupported(v.width,v.height)
+                    else video.areSizeAndRateSupported(v.width,v.height,v.fps.toDouble())
+                if (!fits) null else video.bitrateRange.clamp(v.bitrate).takeIf { v.fps==60 || it>=v.bitrate/3 }
             }.getOrNull() }
             rates.minByOrNull { kotlin.math.abs(it-v.bitrate) }?.let { v to it }
         }.toMap()
@@ -74,31 +80,45 @@ internal class CameraFormats(private val p: Path) {
         C.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR in c[C.REQUEST_AVAILABLE_CAPABILITIES].orEmptyInts() &&
         c[C.SENSOR_INFO_EXPOSURE_TIME_RANGE]?.lower?.let { it in 1..16_000_000L }==true &&
         c[C.SENSOR_INFO_SENSITIVITY_RANGE]!=null
-    private val plans=Formats.candidates.filter { it in Encoders.avc || it in Encoders.hevc }.mapNotNull { spec ->
+    private val fhdSources=run {
+        fun Array<Size>?.pixels()=orEmpty().map { Pixels(it.width,it.height) }
+        val textures=runCatching { p.map.getOutputSizes(SurfaceTexture::class.java).pixels() }.getOrDefault(emptyList())
+        val recorders=runCatching { p.map.getOutputSizes(MediaRecorder::class.java).pixels() }.getOrDefault(emptyList())
+        StreamPolicy.fhdInputs(textures.ifEmpty { p.previews.map { Pixels(it.width,it.height) } },recorders)
+            .map { Size(it.w,it.h) }
+    }
+    private fun inputs(spec:VideoSpec)=if(spec.quality==Quality.FHD && spec.gate==Gate.WIDE) fhdSources else null
+
+    // A valid camera input unlocks a direct 60 fps trial even if the encoder
+    // omits the combination. Never invent a size the camera cannot feed.
+    private val plans=Formats.candidates.filter { it.fps==60 || it in Encoders.avc || it in Encoders.hevc }.mapNotNull { spec ->
         val routes=mutableMapOf<FastRoute,android.util.Size>()
-        for (size in p.previews.sortedBy { it.area }) {
-            if (size.width !in spec.width..4096 || size.height !in spec.height..3072) continue
+        val fhd=inputs(spec)
+        for (size in fhd ?: p.previews.sortedBy { it.area }) {
+            if (fhd==null && (size.width !in spec.width..4096 || size.height !in spec.height..3072)) continue
             val source=Pixels(size.width,size.height)
             val matches=kotlin.math.abs(source.aspect-spec.width.toFloat()/spec.height)<=.008f
             // An oversized 4:3 stream can supply a full 16:9 crop without upscaling.
-            if (!matches && (spec.gate!=Gate.WIDE || spec.fps>30 || source.aspect>16f/9f ||
+            if (fhd==null && !matches && (spec.gate!=Gate.WIDE || spec.fps>30 || source.aspect>16f/9f ||
                 size.width.toLong()*size.height>spec.width.toLong()*spec.height*2)) continue
-            val duration=durations.getValue(size)
+            val duration=durations[size] ?: 0L
             if (spec.fps==60) {
                 val hs=highSpeed[size]?.let { listOf(it.lower..it.upper) }.orEmpty()
                 val proof=size in profiles60 || runCatching {
                     p.map.getOutputMinFrameDuration(android.media.MediaRecorder::class.java,size) in 1L..17_050_000L
                 }.getOrDefault(false)
-                for (route in StreamPolicy.lockedRoutes(activities,duration,hs,sensorControl,proof))
+                for (route in StreamPolicy.attempts60(activities,duration,hs,sensorControl,proof))
                     routes.putIfAbsent(route,size)
-            } else if (Formats.compatible(spec,if(matches) source else Pixels(spec.width,spec.height),duration,activities)) routes.putIfAbsent(FastRoute.AE,size)
+            } else if (fhd!=null && (spec.fps==30 || activities.any { 24 in it && it.last<=30 }) ||
+                fhd==null && Formats.compatible(spec,if(matches) source else Pixels(spec.width,spec.height),duration,activities)) routes.putIfAbsent(FastRoute.AE,size)
         }
         if (routes.isEmpty()) null else spec to routes.toMap()
     }.toMap()
-    val ae60=activities.firstOrNull {it==60..60}?.let { android.util.Range(60,60) }
+    val ae60=android.util.Range(60,60)
+    fun nextFhdSource(v:VideoSpec,index:Int):Size? = inputs(v)?.take(3)?.getOrNull(index+1)
     fun route(v:VideoSpec, failed:Set<FastRoute>):FastRoute? {
         // Fixed AE has priority. A variable range may slow down in the dark.
-        val order=if(v.fps==60 && ae60?.lower!=60) listOf(FastRoute.BURST,FastRoute.SENSOR,FastRoute.AE)
+        val order=if(v.fps==60 && (60..60) !in activities) listOf(FastRoute.BURST,FastRoute.SENSOR,FastRoute.AE)
             else FastRoute.entries
         return order.firstOrNull { it in plans[v].orEmpty() && it !in failed }
     }
@@ -106,7 +126,8 @@ internal class CameraFormats(private val p: Path) {
     val diagnostics by lazy {
         buildString {
             append("Rentang AE · $activities\n")
-            append("60 fps · "+plans.filterKeys { it.fps==60 && it.gate==Gate.WIDE }.entries.joinToString { "${it.key.quality.short}p ${it.value.keys}" }.ifEmpty { "tidak tersedia" }+"\n")
+            append("Sumber 1080p · ${fhdSources.take(3)}\n")
+            append("Target 60 fps · "+plans.filterKeys { it.fps==60 && it.gate==Gate.WIDE }.entries.joinToString { "${it.key.quality.short}p ${it.value.keys}" }.ifEmpty { "tidak tersedia" }+"\n")
             for (size in p.previews.filter { it.width==1920 && it.height==1080 || it.width==3840 && it.height==2160 }) {
                 append("$size · ${durations[size]} ns · HS ${highSpeed[size] ?: "—"}\n")
             }
@@ -123,9 +144,9 @@ internal class CameraFormats(private val p: Path) {
     private val focus = c[C.CONTROL_AF_AVAILABLE_MODES].orEmptyInts()
     private val modes = c[C.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES].orEmptyInts()
         .filter { mode -> p.physical==null || p.lens[C.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES]?.contains(mode)==true }
-    private val previewEis = Build.VERSION.SDK_INT >= 33 &&
+    private val previewEis = Build.VERSION.SDK_INT >= 33 && Q.CONTROL_VIDEO_STABILIZATION_MODE in p.keys &&
         Q.CONTROL_VIDEO_STABILIZATION_MODE_PREVIEW_STABILIZATION in modes
-    private val eis = (previewEis || Q.CONTROL_VIDEO_STABILIZATION_MODE_ON in modes) &&
+    private val eis = Q.CONTROL_VIDEO_STABILIZATION_MODE_ON in modes &&
         Q.CONTROL_VIDEO_STABILIZATION_MODE in p.keys
     private val profiles = if (Build.VERSION.SDK_INT>=34) runCatching {
         c[C.REQUEST_AVAILABLE_COLOR_SPACE_PROFILES]?.getSupportedColorSpacesForDynamicRange(
@@ -143,7 +164,7 @@ internal class CameraFormats(private val p: Path) {
         it==Q.STATISTICS_FACE_DETECT_MODE_SIMPLE || it==Q.STATISTICS_FACE_DETECT_MODE_FULL
     }
     val features = Features(
-        heif=Encoders.heif, needsHevc=plans.keys.filterNot { it in Encoders.avc },
+        heif=Encoders.heif, needsHevc=plans.keys.filter { it !in Encoders.avc && it in Encoders.hevc },
         hevc=plans.keys.filter { it in Encoders.hevc },
         hdrPlus=if(Build.VERSION.SDK_INT>=33 && !p.front && p.physical==null)
             HdrPath.available(p,plans.keys.filter { it in Encoders.hevc && FastRoute.AE in plans.getValue(it) }) else emptyList(),
@@ -160,6 +181,7 @@ internal class CameraFormats(private val p: Path) {
         stabilizers = buildList {
             add(Stabilizer.OFF)
             if (eis) add(Stabilizer.EIS)
+            if (previewEis) add(Stabilizer.SUPER)
             if (ois) add(Stabilizer.OIS)
         },
         hdr = useScene && Q.CONTROL_SCENE_MODE_HDR in scenes,
@@ -169,8 +191,9 @@ internal class CameraFormats(private val p: Path) {
         fullMp = if (high != null && !p.front && p.physical == null) ((high.area+500000)/1000000).toInt() else 0
     )
 
-    fun video(v: VideoSpec,route:FastRoute): Geometry {
-        val size = plans.getValue(v).getValue(route)
+    fun video(v: VideoSpec,route:FastRoute,sourceIndex:Int=0): Geometry {
+        val size = if(route==FastRoute.AE && sourceIndex>0) checkNotNull(inputs(v))[sourceIndex]
+                   else plans.getValue(v).getValue(route)
         val stream = Pixels(size.width,size.height)
         val active = p.lens[C.SENSOR_INFO_ACTIVE_ARRAY_SIZE]?.let { Pixels(it.width(),it.height()) } ?: stream
         return Geometry(p.rotation,p.front,stream,stream,active)

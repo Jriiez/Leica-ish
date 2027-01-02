@@ -135,8 +135,8 @@ internal fun TunerBody(kit: Kit, panel: Panel, microphone: ()->Unit, open: (Pane
                 TextButton(onClick={open(Panel.TOOLS)}) {Text("Alat")}
             }
             if(kit.mode.video) {
-                if(info.capabilities.stabilizers.size>1) TextButton(onClick=kit::cycleStabilization) {
-                    Text("Stabilisasi  ·  ${info.stabilizer.name}")
+                if(info.capabilities.stabilizers.size>1) TextButton(onClick={open(Panel.STABILIZATION)}) {
+                    Text("Stabilisasi  ·  ${info.stabilizer.label}")
                 }
             } else TextButton(onClick={kit.camera.macro()}) {
                 Text(if(info.macro) "Matikan makro" else "Makro / fokus tengah")
@@ -176,7 +176,7 @@ internal fun TunerBody(kit: Kit, panel: Panel, microphone: ()->Unit, open: (Pane
             if(!available) Detail("Gunakan 1×. Resolusi penuh memerlukan ukuran JPEG 4:3 yang dibuka Camera2 di sesi biasa.")
         }
         Panel.ABOUT -> {
-            Section("Leica-ish  ·  v0.8.0")
+            Section("Leica-ish  ·  v0.9.0")
             Detail("${deviceName(android.os.Build.BRAND,android.os.Build.MODEL)}  ·  Foto dan klip tersimpan di DCIM/Leica-ish. Periksa lensa aktif di Camera Info / Debug.")
             Detail("SINEMATIK menggunakan warna khusus dan mengutamakan 24 fps. POTRET menyesuaikan zoom serta warna kulit. XPAN memotong ke 65:24. MALAM menggabungkan beberapa foto. Jaga posisi hingga proses pemotretan selesai.")
             Detail("Proyek independen tanpa afiliasi resmi dengan produsen perangkat atau Leica.")

@@ -29,7 +29,11 @@ data class LiveOptions(val tenths:Int=30, val stabilization:LiveStab=LiveStab.ST
     }
     fun hardware(available:List<Stabilizer>)=when(effective(available)) {
         LiveStab.OFF -> Stabilizer.OFF
-        LiveStab.STANDARD -> if(Stabilizer.OIS in available) Stabilizer.OIS else Stabilizer.EIS
+        LiveStab.STANDARD -> when {
+            Stabilizer.OIS in available -> Stabilizer.OIS
+            Stabilizer.EIS in available -> Stabilizer.EIS
+            else -> Stabilizer.SUPER
+        }
         LiveStab.SUPER -> Stabilizer.EIS
     }
 }

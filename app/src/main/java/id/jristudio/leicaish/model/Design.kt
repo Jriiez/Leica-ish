@@ -115,7 +115,7 @@ data class LensInfo(
     val diagnostic: String = "Membaca kamera…",
     val capabilities: Features = Features(),
     val format: VideoSpec? = null, val hdr: Boolean = false,
-    val stabilizer: Stabilizer = Stabilizer.OFF, val macro: Boolean = false,
+    val stabilizer: Stabilizer = Stabilizer.OFF, val oisActive:Boolean? = null, val macro: Boolean = false,
     val fullRes: Boolean = false, val mp: Int = 12, val stackIndex: Int = 0, val stackSize: Int = 0
 )
 
